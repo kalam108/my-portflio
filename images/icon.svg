@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Kalam portfolio logo">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6d28d9"/>
+      <stop offset="100%" stop-color="#5b21b6"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <path d="M142 124h52v116l102-116h64L246 250l120 138h-66l-96-114-10 11v103h-52V124z" fill="#ffffff"/>
+  <circle cx="386" cy="364" r="26" fill="#ffffff"/>
+</svg>
+

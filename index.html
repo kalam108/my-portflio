@@ -3,238 +3,212 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Personal portfolio of Kalam, BCA student and web developer">
+  <meta name="theme-color" content="#6d28d9">
+  <meta name="description" content="Personal portfolio of Kalam, BCA student and web developer from Itahari, Nepal.">
   <title>Kalam | Portfolio</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="images/icon.svg">
+  <link rel="apple-touch-icon" href="images/icon-192.png">
+  <script>
+    if (localStorage.getItem("theme") === "dark") {
+      document.documentElement.classList.add("dark");
+    }
+  </script>
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="page-home">
 
-  <!-- ===== Header and Navigation ===== -->
+  <!-- ===== Shared Header ===== -->
   <header id="header">
     <div class="container nav-bar">
       <a href="#home" class="logo">Kalam<span>.</span></a>
-      <button class="menu-btn" id="menuBtn" aria-label="Open menu">&#9776;</button>
-      <nav>
-        <ul class="menu" id="menu">
+
+      <nav class="desktop-nav" aria-label="Primary navigation">
+        <ul class="menu">
           <li><a href="#home" class="nav-link active">Home</a></li>
           <li><a href="#about" class="nav-link">About</a></li>
           <li><a href="#skills" class="nav-link">Skills</a></li>
-          <li><a href="#projects" class="nav-link">Projects</a></li>
+          <li><a href="projects.html" class="nav-link">Projects</a></li>
+          <li><a href="#courses" class="nav-link">Courses</a></li>
+          <li><a href="#gallery" class="nav-link">Gallery</a></li>
           <li><a href="#education" class="nav-link">Education</a></li>
           <li><a href="#contact" class="nav-link">Contact</a></li>
-          <li><button class="theme-btn" id="themeBtn" aria-label="Dark mode">🌙</button></li>
         </ul>
+        <a href="hire.html" class="btn btn-outline nav-hire-btn">Hire Me</a>
       </nav>
+
+      <div class="header-actions">
+        <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch to dark mode"></button>
+        <button type="button" class="menu-btn" id="menuBtn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="mobileDrawer">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+      </div>
     </div>
+
+    <nav class="mobile-drawer" id="mobileDrawer" aria-label="Section menu">
+      <ul>
+        <li><a href="#about">About</a></li>
+        <li><a href="#skills">Skills</a></li>
+        <li><a href="#gallery">Gallery</a></li>
+        <li><a href="#education">Education</a></li>
+      </ul>
+    </nav>
   </header>
 
   <main>
-    <!-- ===== Home / Hero ===== -->
+    <!-- ===== 1. Hero ===== -->
     <section id="home" class="hero">
       <div class="container hero-content">
         <div class="hero-text">
           <p class="hello">Hello, I'm</p>
           <h1>Kalam</h1>
-          <h2>I am a <span id="typing" class="typing"></span><span class="cursor">|</span></h2>
-          <p>
-            A BCA student from Itahari, Nepal, who loves building websites
-            and is learning to make mobile apps.
+          <h2>I am a <span id="typing" class="typing"></span><span class="cursor" aria-hidden="true">|</span></h2>
+          <p class="hero-intro">
+            A BCA student from Itahari, Nepal, who loves building practical websites
+            and is learning to make mobile apps with Flutter.
           </p>
           <div class="hero-buttons">
-            <a href="#projects" class="btn">View My Work</a>
-            <a href="#contact" class="btn btn-outline">Hire Me</a>
+            <a href="projects.html" class="btn">View My Work</a>
+            <a href="hire.html" class="btn btn-outline">Hire Me</a>
           </div>
         </div>
         <div class="hero-photo">
           <!-- Replace the letter with your photo: <img src="images/profile.jpg" alt="Kalam"> -->
-          <div class="photo-circle">K</div>
+          <div class="photo-circle" aria-label="Kalam initials avatar">K</div>
         </div>
       </div>
     </section>
 
-    <!-- ===== About ===== -->
+    <!-- ===== 2. About ===== -->
     <section id="about">
       <div class="container">
         <h2 class="section-title">About <span>Me</span></h2>
         <div class="about-grid">
           <div class="about-text">
             <p>
-              I am <b>Kalam</b>, a <b>Bachelor of Computer Application (BCA)</b> student.
-              I enjoy turning ideas into real websites that people can use. I started with
-              HTML and CSS, then learned JavaScript, and now I build full projects like an
-              e-commerce website for a local hardware shop.
+              I am <strong>Kalam</strong>, a <strong>Bachelor of Computer Application (BCA)</strong>
+              3rd Semester student. I enjoy turning ideas into real websites that people and local
+              businesses can use every day. I started with HTML and CSS, learned JavaScript, and
+              built an online store for NanoTech, a local hardware shop in Itahari.
             </p>
             <p>
-              Right now I am learning <b>Flutter and Dart</b> to build mobile apps. My goal is to
-              become a <b>full-stack web and app developer</b>.
+              Right now I am learning <strong>Flutter and Dart</strong> to build mobile apps while
+              sharpening my React, Next.js, and Supabase skills. My goal is to become a reliable
+              <strong>full-stack web and app developer</strong>.
             </p>
           </div>
-          <table class="info-table">
-            <tr><th>Name</th><td>Kalam</td></tr>
-            <tr><th>Course</th><td>BCA</td></tr>
-            <tr><th>Location</th><td>Itahari, Nepal</td></tr>
-            <tr><th>Interest</th><td>Web &amp; App Development</td></tr>
-            <tr><th>Languages</th><td>Nepali, Hindi, English</td></tr>
+          <table class="info-table" aria-label="Personal information">
+            <tbody>
+              <tr><th scope="row">Name</th><td>Kalam</td></tr>
+              <tr><th scope="row">Course</th><td>BCA 3rd Semester</td></tr>
+              <tr><th scope="row">Location</th><td>Itahari, Nepal</td></tr>
+              <tr><th scope="row">Interest</th><td>Web &amp; App Development</td></tr>
+              <tr><th scope="row">Languages</th><td>Nepali, Hindi, English</td></tr>
+            </tbody>
           </table>
         </div>
 
         <div class="stats">
           <div class="stat">
             <h3 class="counter" data-target="20">0</h3>
-            <p>Practicals Done</p>
+            <p>Practicals</p>
           </div>
           <div class="stat">
             <h3 class="counter" data-target="3">0</h3>
-            <p>Projects Built</p>
+            <p>Projects</p>
           </div>
           <div class="stat">
-            <h3 class="counter" data-target="6">0</h3>
+            <h3 class="counter" data-target="7">0</h3>
             <p>Technologies</p>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ===== Skills ===== -->
+    <!-- ===== 3. Skills ===== -->
     <section id="skills">
       <div class="container">
         <h2 class="section-title">My <span>Skills</span></h2>
-        <div class="skills-grid">
-          <div class="skill">
-            <div class="skill-info"><span>HTML5</span><span>85%</span></div>
-            <div class="bar"><div class="fill" data-width="85"></div></div>
-          </div>
-          <div class="skill">
-            <div class="skill-info"><span>CSS3</span><span>75%</span></div>
-            <div class="bar"><div class="fill" data-width="75"></div></div>
-          </div>
-          <div class="skill">
-            <div class="skill-info"><span>JavaScript</span><span>65%</span></div>
-            <div class="bar"><div class="fill" data-width="65"></div></div>
-          </div>
-          <div class="skill">
-            <div class="skill-info"><span>React</span><span>45%</span></div>
-            <div class="bar"><div class="fill" data-width="45"></div></div>
-          </div>
-          <div class="skill">
-            <div class="skill-info"><span>Supabase</span><span>40%</span></div>
-            <div class="bar"><div class="fill" data-width="40"></div></div>
-          </div>
-          <div class="skill">
-            <div class="skill-info"><span>Flutter / Dart</span><span>30%</span></div>
-            <div class="bar"><div class="fill" data-width="30"></div></div>
-          </div>
-        </div>
+        <div class="skills-grid" id="skillsGrid"></div>
 
         <h3 class="sub-title">Tools I Use</h3>
-        <div class="tools">
-          <span>VS Code</span>
-          <span>Git &amp; GitHub</span>
-          <span>Chrome DevTools</span>
-          <span>Antigravity</span>
-          <span>Figma</span>
-          <span>Android Studio</span>
-        </div>
+        <div class="tools" id="toolsList"></div>
       </div>
     </section>
 
-    <!-- ===== Projects ===== -->
+    <!-- ===== 4. Featured Projects ===== -->
     <section id="projects">
       <div class="container">
-        <h2 class="section-title">My <span>Projects</span></h2>
+        <h2 class="section-title">Featured <span>Projects</span></h2>
+        <p class="section-subtitle">
+          A quick look at two highlighted builds. Browse the full list with filters on the projects page.
+        </p>
 
-        <div class="filter-bar">
-          <button class="filter-btn active" data-filter="all">All</button>
-          <button class="filter-btn" data-filter="web">Web</button>
-          <button class="filter-btn" data-filter="app">App</button>
-          <button class="filter-btn" data-filter="college">College</button>
-        </div>
+        <div class="projects-grid" id="featuredProjectsGrid"></div>
 
-        <div class="projects-grid">
-
-          <div class="project" data-category="web">
-            <div class="project-img img1">🛒</div>
-            <div class="project-body">
-              <h3>NanoTech E-commerce</h3>
-              <p>
-                An online store for NanoTech, a hardware shop in Itahari. Customers browse
-                products, add them to a cart, and send the list on WhatsApp to ask the price.
-                It has an admin panel for products and stock.
-              </p>
-              <div class="tech">
-                <span>React</span><span>Supabase</span><span>WhatsApp</span>
-              </div>
-              <a href="#" class="link">Live Demo →</a>
-            </div>
-          </div>
-
-          <div class="project" data-category="web college">
-            <div class="project-img img2">🏔️</div>
-            <div class="project-body">
-              <h3>Visit Nepal</h3>
-              <p>
-                A tourism website (BCA mini project) with destinations, category filter,
-                search, a photo gallery popup, and a travel enquiry form with validation.
-              </p>
-              <div class="tech">
-                <span>HTML</span><span>CSS</span><span>JavaScript</span>
-              </div>
-              <a href="#" class="link">Live Demo →</a>
-            </div>
-          </div>
-
-          <div class="project" data-category="college">
-            <div class="project-img img3">🧪</div>
-            <div class="project-body">
-              <h3>Web Tech Practicals</h3>
-              <p>
-                20 lab practicals: forms, tables, CSS box model, navigation menu, JavaScript
-                loops, functions, arrays, DOM and form validation.
-              </p>
-              <div class="tech">
-                <span>HTML</span><span>CSS</span><span>JavaScript</span>
-              </div>
-              <a href="#" class="link">View Code →</a>
-            </div>
-          </div>
-
-          <div class="project" data-category="app">
-            <div class="project-img img4">📱</div>
-            <div class="project-body">
-              <h3>Flutter Practice Apps</h3>
-              <p>
-                Small mobile apps I am building while learning Flutter and Dart,
-                like a counter, a to-do list and a calculator.
-              </p>
-              <div class="tech">
-                <span>Flutter</span><span>Dart</span>
-              </div>
-              <a href="#" class="link">Coming Soon</a>
-            </div>
-          </div>
-
+        <div class="section-cta-center">
+          <a href="projects.html" class="btn">View All Projects →</a>
         </div>
       </div>
     </section>
 
-    <!-- ===== Education ===== -->
+    <!-- ===== 5. Courses & Certificates ===== -->
+    <section id="courses">
+      <div class="container">
+        <h2 class="section-title">Courses &amp; <span>Certificates</span></h2>
+        <p class="section-subtitle">
+          College coursework, online training, and video courses I have completed or am actively studying.
+        </p>
+
+        <div class="filter-bar" role="group" aria-label="Filter courses by status">
+          <button type="button" class="filter-btn active" data-course-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-btn" data-course-filter="completed" aria-pressed="false">Completed</button>
+          <button type="button" class="filter-btn" data-course-filter="in-progress" aria-pressed="false">In Progress</button>
+        </div>
+
+        <div class="courses-grid" id="coursesGrid"></div>
+      </div>
+    </section>
+
+    <!-- ===== 6. Gallery ===== -->
+    <section id="gallery">
+      <div class="container">
+        <h2 class="section-title">Photo <span>Gallery</span></h2>
+        <p class="section-subtitle">
+          Snapshots from projects, lab practicals, and workspace moments. Hover to pause or click any card to preview.
+        </p>
+      </div>
+
+      <div class="gallery-viewport" aria-label="Sliding gallery strip">
+        <div class="gallery-track" id="galleryTrack"></div>
+      </div>
+      <div class="container">
+        <p class="gallery-hint">Hover to pause • Click any item to open popup preview</p>
+      </div>
+    </section>
+
+    <!-- ===== 7. Education Timeline ===== -->
     <section id="education">
       <div class="container">
         <h2 class="section-title">My <span>Education</span></h2>
         <div class="timeline">
           <div class="timeline-item">
-            <span class="year">Present</span>
-            <h3>Bachelor of Computer Application (BCA)</h3>
-            <p>Sushma Godawari College, Nepal</p>
-            <p>National Integrated College</p>
+            <span class="year">2081 B.S. – Present</span>
+            <h3>BCA, 3rd Semester</h3>
+            <p>Sushma Godawari College, Itahari</p>
+            <p>National College of Integrated Studies, Janakpur (Rajarshi Janak University)</p>
           </div>
           <div class="timeline-item">
-            <span class="year">Year</span>
-            <h3>+2 /Shree Sarada Secondary School</h3>
-            <p>Divine Temple Eng. School</p>
+            <span class="year">2075 B.S.</span>
+            <h3>+2</h3>
+            <p>Shree Sarada Secondary School</p>
           </div>
           <div class="timeline-item">
-            <span class="year">Year</span>
+            <span class="year">2073 B.S.</span>
             <h3>SEE</h3>
             <p>Divine Temple Eng. School</p>
           </div>
@@ -242,45 +216,214 @@
       </div>
     </section>
 
-    <!-- ===== Contact ===== -->
+    <!-- ===== 8. Call-to-action Strip ===== -->
+    <section class="cta-strip-section" aria-label="Hire call to action">
+      <div class="container">
+        <div class="cta-strip">
+          <div>
+            <h2>Need a website for your business?</h2>
+            <p>Tell me what you need and we can plan a clean, mobile-friendly website together.</p>
+          </div>
+          <a href="hire.html" class="btn btn-white">Start Your Website →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 9. Contact ===== -->
     <section id="contact">
       <div class="container">
         <h2 class="section-title">Contact <span>Me</span></h2>
+        <p class="section-subtitle">
+          Have a project, question, or collaboration idea? Send me a message and I will reply soon.
+        </p>
+
         <div class="contact-grid">
-          <div class="contact-info">
-            <p>Have a project or an idea? Send me a message and I will reply soon.</p>
-            <p>📍 Itahari, Sunsari, Nepal</p>
-            <p>✉️ kalamchy88@gmail.com</p>
-            <p>💼 github.com/kalam108</p>
+          <div class="contact-info-card">
+            <p class="contact-lead">
+              Available for local business websites, student collaborations, and entry-level web projects.
+            </p>
+            <div class="contact-item">
+              <span class="contact-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                  <circle cx="12" cy="10" r="3"></circle>
+                </svg>
+              </span>
+              <span>Itahari, Sunsari, Nepal</span>
+            </div>
+            <div class="contact-item">
+              <span class="contact-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+                </svg>
+              </span>
+              <a href="mailto:kalamchy88@gmail.com">kalamchy88@gmail.com</a>
+            </div>
+            <div class="contact-item">
+              <span class="contact-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"></path>
+                  <path d="M9 18c-4.51 2-5-2-7-2"></path>
+                </svg>
+              </span>
+              <a href="https://github.com/kalam108" target="_blank" rel="noopener noreferrer">github.com/kalam108</a>
+            </div>
           </div>
 
           <form id="contactForm" class="contact-form" novalidate>
-            <input type="text" id="name" placeholder="Your Name">
-            <span class="error" id="nameErr"></span>
+            <div class="form-group">
+              <label for="name">Your Name <span class="req">*</span></label>
+              <input type="text" id="name" name="name" class="form-control" placeholder="e.g. Aarav Shrestha" autocomplete="name" required>
+              <span class="error" id="nameErr" role="alert"></span>
+            </div>
 
-            <input type="email" id="email" placeholder="Your Email">
-            <span class="error" id="emailErr"></span>
+            <div class="form-group">
+              <label for="email">Your Email <span class="req">*</span></label>
+              <input type="email" id="email" name="email" class="form-control" placeholder="e.g. aarav@example.com" autocomplete="email" required>
+              <span class="error" id="emailErr" role="alert"></span>
+            </div>
 
-            <input type="text" id="subject" placeholder="Subject">
-            <span class="error" id="subjectErr"></span>
+            <div class="form-group">
+              <label for="subject">Subject <span class="req">*</span></label>
+              <input type="text" id="subject" name="subject" class="form-control" placeholder="What is this about?" required>
+              <span class="error" id="subjectErr" role="alert"></span>
+            </div>
 
-            <textarea id="message" rows="5" placeholder="Your Message"></textarea>
-            <span class="error" id="messageErr"></span>
+            <div class="form-group">
+              <label for="message">Your Message <span class="req">*</span></label>
+              <textarea id="message" name="message" rows="4" class="form-control" placeholder="Write your message here..." required></textarea>
+              <span class="error" id="messageErr" role="alert"></span>
+            </div>
 
             <button type="submit" class="btn">Send Message</button>
-            <p class="success" id="successMsg"></p>
+            <div class="form-status" id="contactStatus" role="status" aria-live="polite"></div>
           </form>
         </div>
       </div>
     </section>
   </main>
 
+  <!-- ===== Shared Footer ===== -->
   <footer>
-    <p>&copy; <span id="year">2026</span> Kalam. Made with HTML, CSS and JavaScript.</p>
+    <div class="container footer-inner">
+      <p>&copy; <span id="year">2026</span> Kalam. Made with HTML, CSS and JavaScript.</p>
+      <div class="footer-links">
+        <a href="#home">Home</a>
+        <a href="projects.html">Projects</a>
+        <a href="case-study-nanotech.html">NanoTech Case Study</a>
+        <a href="hire.html">Hire Me</a>
+      </div>
+    </div>
   </footer>
 
-  <button id="topBtn" aria-label="Back to top">↑</button>
+  <!-- ===== Shared Mobile Bottom Nav ===== -->
+  <nav class="bottom-nav" aria-label="Mobile navigation">
+    <a href="#home" class="bnav-item active" data-bnav-section="home">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 10.5 12 3l9 7.5"></path>
+        <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"></path>
+      </svg>
+      <span>Home</span>
+    </a>
+    <a href="projects.html" class="bnav-item">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+      </svg>
+      <span>Projects</span>
+    </a>
+    <a href="hire.html" class="bnav-item bnav-hire">
+      <span class="bnav-hire-circle" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="7" width="20" height="14" rx="2"></rect>
+          <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"></path>
+        </svg>
+      </span>
+      <span>Hire Me</span>
+    </a>
+    <a href="#courses" class="bnav-item" data-bnav-section="courses">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M2 6l10-4 10 4-10 4-10-4z"></path>
+        <path d="M6 8v6c0 1.7 2.7 3 6 3s6-1.3 6-3V8"></path>
+      </svg>
+      <span>Courses</span>
+    </a>
+    <a href="#contact" class="bnav-item" data-bnav-section="contact">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+        <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+      </svg>
+      <span>Contact</span>
+    </a>
+  </nav>
+
+  <!-- ===== YouTube Video Popup Modal ===== -->
+  <div class="modal" id="videoModal" role="dialog" aria-modal="true" aria-labelledby="videoModalTitle" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="videoModalTitle">Course Video</h3>
+        <button type="button" class="modal-close" aria-label="Close video popup">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="video-frame-wrap">
+          <iframe id="videoIframe" title="Course video player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Gallery & Certificate Popup Modal ===== -->
+  <div class="modal" id="galleryModal" role="dialog" aria-modal="true" aria-labelledby="galleryModalTitle" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="galleryModalTitle">Gallery Preview</h3>
+        <button type="button" class="modal-close" aria-label="Close preview popup">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="gallery-modal-img-wrap" id="galleryModalMedia"></div>
+        <p class="gallery-modal-caption" id="galleryModalCaption"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== PWA Install Banner ===== -->
+  <aside class="pwa-banner" id="pwaBanner" aria-label="Install app banner">
+    <div class="pwa-banner-text">
+      <strong>Install Kalam.</strong>
+      <span>Save to your home screen for fast access.</span>
+    </div>
+    <div class="pwa-banner-actions">
+      <button type="button" class="btn btn-sm" id="pwaInstallBtn">Install</button>
+      <button type="button" class="pwa-dismiss" id="pwaDismissBtn" aria-label="Dismiss install banner">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+  </aside>
+
+  <button type="button" id="topBtn" aria-label="Back to top">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <line x1="12" y1="19" x2="12" y2="5"></line>
+      <polyline points="5 12 12 5 19 12"></polyline>
+    </svg>
+  </button>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/data.js"></script>
   <script src="js/script.js"></script>
 </body>
 </html>
-
