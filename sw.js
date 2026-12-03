@@ -3,23 +3,22 @@
 // =========================================
 
 // Bump CACHE_VERSION whenever static assets or pages change.
-const CACHE_VERSION = "v3";
+const CACHE_VERSION = "v13";
 const CACHE_NAME = "kalam-portfolio-" + CACHE_VERSION;
 
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./projects.html",
-  "./case-study-nanotech.html",
-  "./hire.html",
   "./css/style.css",
-  "./js/config.js",
-  "./js/data.js",
   "./js/script.js",
   "./manifest.json",
   "./images/icon.svg",
   "./images/icon-192.png",
-  "./images/icon-512.png"
+  "./images/icon-512.png",
+  "./images/icon-maskable-192.png",
+  "./images/icon-maskable-512.png",
+  "./images/kalam.png",
+  "./offline.html"
 ];
 
 self.addEventListener("install", function (event) {
@@ -57,6 +56,10 @@ self.addEventListener("fetch", function (event) {
   if (url.origin !== self.location.origin) {
     return;
   }
+  // Never cache the API or the admin panel: always fresh data from the server.
+  if (url.pathname.indexOf("/api/") === 0 || url.pathname.indexOf("admin") !== -1) {
+    return;
+  }
 
   var isPageRequest =
     event.request.mode === "navigate" ||
@@ -77,7 +80,11 @@ self.addEventListener("fetch", function (event) {
         })
         .catch(function () {
           return caches.match(event.request).then(function (cached) {
-            return cached || caches.match("./index.html");
+            if (cached) return cached;
+            // a page that was never opened before: the Home page if saved, else the offline page
+            return caches.match("./index.html").then(function (home) {
+              return home || caches.match("./offline.html");
+            });
           });
         })
     );
