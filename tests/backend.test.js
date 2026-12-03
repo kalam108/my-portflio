@@ -8,7 +8,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { EventEmitter } = require("node:events");
 
-const ROOT = path.resolve(__dirname, "../..");
+const ROOT = path.resolve(__dirname, "..");
 
 const {
   ADMIN_TABLES,
@@ -19,8 +19,8 @@ const {
   validateMessageInput,
   validateRequestInput,
   validateTrackEvents
-} = require("../../backend/middleware/validation");
-const { detectDevice, detectSource } = require("../../backend/services/analytics.service");
+} = require("../backend/middleware/validation");
+const { detectDevice, detectSource } = require("../backend/services/analytics.service");
 
 function makeReq({ method = "GET", url = "/", headers = {}, body = undefined } = {}) {
   const req = new EventEmitter();
@@ -196,7 +196,7 @@ test("API handlers enforce auth/RBAC, rate-limits, and filter unpublished case s
       return new Response(JSON.stringify([]), { status: 200 });
     };
 
-    const contentHandler = require("../../backend/api/content");
+    const contentHandler = require("../backend/api/content");
     const cReq = makeReq({ method: "GET" });
     const cRes = makeRes();
     await contentHandler(cReq, cRes);
@@ -205,7 +205,7 @@ test("API handlers enforce auth/RBAC, rate-limits, and filter unpublished case s
     assert.equal(cRes.json().projects[1].case_study_slug, "");
 
     // 2. /api/admin rejects unauthenticated (401) and non-superadmin (403)
-    const adminHandler = require("../../backend/api/admin");
+    const adminHandler = require("../backend/api/admin");
     const aUnauth = makeRes();
     await adminHandler(makeReq({ method: "GET", url: "/api/admin?table=skills" }), aUnauth);
     assert.equal(aUnauth.statusCode, 401);
@@ -224,7 +224,7 @@ test("API handlers enforce auth/RBAC, rate-limits, and filter unpublished case s
     assert.equal(aForbidden.statusCode, 403);
 
     // 3. /api/message enforces rate limit (429) when >= 5 recent messages exist
-    const msgHandler = require("../../backend/api/message");
+    const msgHandler = require("../backend/api/message");
     global.fetch = async (url) => {
       if (String(url).includes("/rest/v1/messages?select=id")) {
         return new Response(JSON.stringify([1, 2, 3, 4, 5].map((id) => ({ id }))), { status: 200 });
@@ -249,7 +249,7 @@ test("API handlers enforce auth/RBAC, rate-limits, and filter unpublished case s
 
     // 4. /api/upload deletes spoofed file on magic-byte mismatch
     let deletedCalled = false;
-    const uploadHandler = require("../../backend/api/upload");
+    const uploadHandler = require("../backend/api/upload");
     global.fetch = async (url, opts) => {
       const u = String(url);
       if (u.includes("/auth/v1/user")) return new Response(JSON.stringify({ id: "u1" }), { status: 200 });

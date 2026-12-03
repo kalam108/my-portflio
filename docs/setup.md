@@ -93,12 +93,8 @@ npm run dev:vercel
 # Syntax check every .js and .mjs file in the workspace
 npm run check:syntax
 
-# Run both backend and frontend test suites
+# Run all automated tests
 npm test
-
-# Run suites individually
-npm run test:backend
-npm run test:frontend
 ```
 
 ---
@@ -111,5 +107,5 @@ npm run test:frontend
 3. Add the environment variables from Section 2 under **Settings → Environment Variables** (Production & Preview).
 4. Trigger a redeploy so functions pick up the variables.
 
-> **PWA Cache Refresh:** Whenever you update cached static files in `frontend/`, bump `CACHE_VERSION` inside `frontend/sw.js` (currently `"v17"`).
+> **PWA Cache Refresh:** Whenever you update cached static files in `frontend/`, bump `CACHE_VERSION` inside `frontend/sw.js` (currently `"v18"`).
 

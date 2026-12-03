@@ -3,7 +3,7 @@
 // =========================================
 
 // Bump CACHE_VERSION whenever static assets or pages change.
-const CACHE_VERSION = "v17";
+const CACHE_VERSION = "v18";
 const CACHE_NAME = "kalam-portfolio-" + CACHE_VERSION;
 
 const APP_SHELL = [

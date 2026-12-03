@@ -13,12 +13,12 @@ import {
   escapeHtml,
   safeAdminLink,
   sanitizeUrl
-} from "../../frontend/js/components/utils.js";
-import { loadPortfolioContent } from "../../frontend/js/api.js";
+} from "../frontend/js/components/utils.js";
+import { loadPortfolioContent } from "../frontend/js/api.js";
 import { resolveStaticRoute } from "./dev-server.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, "../..");
+const ROOT = path.resolve(__dirname, "..");
 
 test("Frontend XSS & URL sanitizers escape HTML and block unsafe protocols", () => {
   assert.equal(escapeHtml('<script>alert("x")</script>'), "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
@@ -54,7 +54,7 @@ test("All manifest.json, sw.js, and HTML referenced routes resolve to existing f
   }
 
   const swText = fs.readFileSync(path.join(ROOT, "frontend/sw.js"), "utf8");
-  assert.ok(swText.includes('CACHE_VERSION = "v17"'), "Expected CACHE_VERSION to be v17 in sw.js");
+  assert.ok(swText.includes('CACHE_VERSION = "v18"'), "Expected CACHE_VERSION to be v18 in sw.js");
   const appShellMatch = swText.match(/APP_SHELL\s*=\s*\[([\s\S]*?)\]/);
   assert.ok(appShellMatch, "APP_SHELL array missing in sw.js");
   const routes = [...appShellMatch[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);

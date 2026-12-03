@@ -11,9 +11,15 @@ import os from "node:os";
 
 import { createAppServer } from "./dev-server.mjs";
 
-const BROWSER_EXE = fs.existsSync("C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe")
-  ? "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
-  : "C:/Program Files/Google/Chrome/Application/chrome.exe";
+const BROWSER_CANDIDATES = [
+  process.env.CHROME_PATH,
+  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser"
+].filter(Boolean);
+const BROWSER_EXE = BROWSER_CANDIDATES.find((p) => fs.existsSync(p)) || "";
 
 const MOCK_DB = {
   profile: {
@@ -177,6 +183,7 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
       "--no-first-run",
       "--no-default-browser-check",
       "--disable-gpu",
+      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
       "about:blank"
     ],
     { stdio: "ignore" }
@@ -218,6 +225,8 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
           afterContent: afterCs ? afterCs.content : '',
           imgTransform: imgCs ? imgCs.transform : '',
           overflow: document.documentElement.scrollWidth > window.innerWidth,
+          heroStatsText: Array.from(document.querySelectorAll('#heroStats .hero-stat')).map(s => s.querySelector('strong')?.textContent + ' ' + s.querySelector('span')?.textContent),
+          heroSocialLinks: document.querySelectorAll('#heroSocial a').length,
           projectsCount: document.querySelectorAll('#allProjectsGrid .project').length,
           coursesCount: document.querySelectorAll('#coursesGrid .course-card').length,
           skillsCount: document.querySelectorAll('#skillsGrid .skill').length,
@@ -236,6 +245,8 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
     assert.ok(desktop.afterContent && desktop.afterContent !== "none");
     assert.ok(desktop.imgTransform && desktop.imgTransform !== "none");
     assert.equal(desktop.overflow, false);
+    assert.deepEqual(desktop.heroStatsText, ["3+ Years Work", "2 Projects", "20 Practicals"]);
+    assert.equal(desktop.heroSocialLinks, 2);
     assert.equal(desktop.projectsCount, 2);
     assert.equal(desktop.coursesCount, 2);
     assert.equal(desktop.skillsCount, 7);
@@ -384,6 +395,8 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
           return {
             name: document.querySelector('h1[data-p="name"]')?.textContent,
             photoLoaded: img ? img.complete && img.naturalWidth > 0 : false,
+            heroStatsText: Array.from(document.querySelectorAll('#heroStats .hero-stat')).map(s => s.querySelector('strong')?.textContent + ' ' + s.querySelector('span')?.textContent),
+            heroSocialLinks: document.querySelectorAll('#heroSocial a').length,
             skillsCount: document.querySelectorAll('#skillsGrid .skill').length,
             projectsCount: document.querySelectorAll('#allProjectsGrid .project').length,
             coursesCount: document.querySelectorAll('#coursesGrid .course-card').length,
@@ -393,6 +406,8 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
       `);
       assert.equal(fallback.name, "Kalam Kumar Chaudhary");
       assert.equal(fallback.photoLoaded, true);
+      assert.deepEqual(fallback.heroStatsText, ["3+ Years Work", "4 Projects", "20 Practicals"]);
+      assert.equal(fallback.heroSocialLinks, 2);
       assert.equal(fallback.skillsCount, 7);
       assert.equal(fallback.projectsCount, 4);
       assert.equal(fallback.coursesCount, 3);
@@ -405,7 +420,11 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
   } finally {
     if (cdp) cdp.close();
     server.close();
-    try { execFileSync("taskkill", ["/F", "/PID", String(proc.pid), "/T"], { stdio: "ignore" }); } catch { proc.kill(); }
+    if (process.platform === "win32") {
+      try { execFileSync("taskkill", ["/F", "/PID", String(proc.pid), "/T"], { stdio: "ignore" }); } catch { proc.kill(); }
+    } else {
+      proc.kill();
+    }
     for (let i = 0; i < 12; i++) {
       try {
         fs.rmSync(profileDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });

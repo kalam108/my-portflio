@@ -140,17 +140,44 @@ export function renderProfile(p, content) {
       ["email", "Email", p.email ? "mailto:" + p.email : ""]
     ].filter((l) => l[2]);
 
-    social.innerHTML = links
+    const html = links
       .map((l) => {
         const external = l[0] !== "email";
         return `<a href="${escapeHtml(l[2])}" aria-label="${l[1]}" title="${l[1]}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${createSvgIcon(S[l[0]], 20)}</a>`;
       })
       .join("");
+    social.innerHTML = html;
     const col = social.closest(".footer-col");
     if (col) col.hidden = !links.length;
+    const heroSocial = document.getElementById("heroSocial");
+    if (heroSocial) {
+      heroSocial.innerHTML = html;
+      heroSocial.hidden = !links.length;
+    }
   }
+  renderHeroStats(p, content);
 
   return Array.isArray(p.roles) && p.roles.length ? p.roles.slice(0, 8) : [];
+}
+
+// Small numbers under the Hero buttons, taken only from real data
+function renderHeroStats(p, content) {
+  const box = document.getElementById("heroStats");
+  if (!box) return;
+  let years = 0;
+  (Array.isArray(p.experience) ? p.experience : []).forEach((line) => {
+    const m = String(line).match(/(\d+)\s*\+?\s*years?/i);
+    if (m) years = Math.max(years, Number(m[1]));
+  });
+  const items = [
+    [years, years + "+", years === 1 ? "Year Work" : "Years Work"],
+    [content.projects.length, String(content.projects.length), content.projects.length === 1 ? "Project" : "Projects"],
+    [p.practicals_count, String(p.practicals_count), "Practicals"]
+  ].filter((i) => Number(i[0]) > 0);
+  box.innerHTML = items
+    .map((i) => `<div class="hero-stat"><strong>${escapeHtml(i[1])}</strong><span>${escapeHtml(i[2])}</span></div>`)
+    .join("");
+  box.hidden = !items.length;
 }
 
 export function renderEducation(list) {

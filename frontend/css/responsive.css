@@ -354,9 +354,19 @@
     -webkit-overflow-scrolling: touch;
   }
   #allProjectsGrid::-webkit-scrollbar { display: none; }
+  /* the swipe row reaches the screen edges: stop a 1px sideways page scroll */
+  #projects { overflow-x: clip; }
   #allProjectsGrid .project { flex: 0 0 78%; scroll-snap-align: center; }
   #allProjectsGrid .project[hidden], #allProjectsGrid .project.hide { display: none; }
   #allProjectsGrid .project-img { height: 190px; }
   .projects-swipe-hint { display: block; text-align: center; font-size: 13px; color: var(--muted); margin-top: 2px; }
+}
+
+@media (max-width: 920px) {
+  .hero-stats { display: flex; width: 100%; max-width: 420px; margin: 24px auto 0; padding: 12px 4px; }
+  .hero-stat { flex: 1; min-width: 0; padding: 0 8px; }
+  .hero-stat strong { font-size: 22px; }
+  .hero-stat span { font-size: 12px; }
+  .hero-social { justify-content: center; margin-top: 16px; }
 }
 
