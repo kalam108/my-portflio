@@ -76,7 +76,7 @@ export function createAppServer({ mockHandlers = null } = {}) {
       if (mockHandlers && mockHandlers[fnName]) {
         return mockHandlers[fnName](req, res);
       }
-      const modPath = path.join(ROOT, "backend/api", fnName + ".js");
+      const modPath = path.join(ROOT, "api", fnName + ".js");
       req.query = Object.fromEntries(u.searchParams.entries());
       const handler = require(modPath);
       return handler(req, res);

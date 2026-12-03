@@ -6,7 +6,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
 
 import {
   buildYoutubeEmbedUrl,
@@ -65,13 +68,27 @@ test("All manifest.json, sw.js, and HTML referenced routes resolve to existing f
   }
 
   const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-  assert.equal(vercel.builds.length, 2);
-  assert.ok(vercel.routes.some((r) => r.dest === "/backend/api/$1.js"));
-  assert.ok(vercel.routes.some((r) => r.dest === "/frontend/sw.js"));
-  const pngIdx = vercel.routes.findIndex((r) => r.src === "/images/kalam\\.png" && r.status === 308);
-  const imgIdx = vercel.routes.findIndex((r) => r.src === "/images/(.*)");
-  assert.ok(pngIdx >= 0 && imgIdx > pngIdx, "308 /images/kalam.png redirect must appear before /images/(.*)");
-  assert.equal(vercel.routes[pngIdx].headers.Location, "/images/kalam.jpg");
+  assert.equal(vercel.builds, undefined, "Deprecated vercel.json builds should not be present");
+  assert.equal(vercel.routes, undefined, "Legacy vercel.json routes should not be present");
+  assert.equal(vercel.framework, null);
+  assert.equal(vercel.outputDirectory, "frontend");
+  assert.ok(
+    vercel.redirects.some(
+      (r) => r.source === "/images/kalam.png" && r.destination === "/images/kalam.jpg" && r.permanent === true
+    )
+  );
+  assert.ok(vercel.rewrites.some((r) => r.source === "/" && r.destination === "/pages/index.html"));
+  assert.ok(vercel.rewrites.some((r) => r.source === "/admin.html" && r.destination === "/pages/admin.html"));
+  assert.ok(vercel.rewrites.some((r) => r.source === "/images/:path*" && r.destination === "/public/images/:path*"));
+  assert.ok(vercel.headers.some((h) => h.source === "/admin.html" && h.headers.some((x) => x.key === "X-Robots-Tag")));
+  assert.ok(vercel.headers.some((h) => h.source === "/sw.js" && h.headers.some((x) => x.key === "Service-Worker-Allowed")));
+
+  for (const fn of ["admin", "auth", "content", "message", "request", "track", "upload", "visit"]) {
+    const entryPath = path.join(ROOT, "api", fn + ".js");
+    const targetPath = path.join(ROOT, "backend/api", fn + ".js");
+    assert.ok(fs.existsSync(entryPath), `Missing root Vercel entrypoint: api/${fn}.js`);
+    assert.equal(require(entryPath), require(targetPath));
+  }
 
   const seedSql = fs.readFileSync(path.join(ROOT, "database/seeds/initial_content.sql"), "utf8");
   for (const tbl of ["skills", "education", "courses", "projects"]) {

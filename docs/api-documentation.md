@@ -1,6 +1,6 @@
 # API Documentation
 
-All backend endpoints live in `backend/api/*.js` as Vercel Serverless Functions (`@vercel/node`) and are routed from `/api/<name>` via `vercel.json`.
+All backend handler logic lives in `backend/api/*.js` and is exposed at `/api/<name>` via zero-config root `api/*.js` entrypoints (alongside modern `outputDirectory`, `headers`, `redirects`, and `rewrites` in `vercel.json`).
 
 - **Authentication**: Protected admin endpoints require `Authorization: Bearer <access_token>` belonging to a user present in `public.admins` with `role = 'superadmin'`.
 - **Content-Type & Caching**: Responses return JSON with `Cache-Control: no-store` by default (except `GET /api/content`, which uses `public, s-maxage=60, stale-while-revalidate=300`).

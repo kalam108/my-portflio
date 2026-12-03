@@ -103,7 +103,7 @@ npm test
 
 1. Push the repository to a private GitHub repository (`git status` should never include `.env`).
 2. Import the repository in **Vercel** (`Framework Preset: Other`, no build command).
-   - `vercel.json` builds `backend/api/*.js` with `@vercel/node` and serves `frontend/**` with `@vercel/static`, mapping clean URLs (`/`, `/admin.html`, `/sw.js`, `/api/*`, `/css/*`, `/js/*`, `/images/*`, `/icons/*`, `/manifest.json`, `/robots.txt`, `/offline.html`) and global security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN`).
+   - `vercel.json` sets `outputDirectory: "frontend"` with modern `rewrites`, `redirects`, and `headers` rules (no deprecated `builds` or `routes`), while root `api/*.js` entrypoints expose `backend/api/*.js` as zero-config Vercel Serverless Functions and enforce global security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN`).
 3. Add the environment variables from Section 2 under **Settings → Environment Variables** (Production & Preview).
 4. Trigger a redeploy so functions pick up the variables.
 

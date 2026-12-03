@@ -8,6 +8,7 @@ Personal portfolio website, PWA, privacy-first analytics engine, and standalone 
 
 ```text
 kalam-portfolio/
+├── api/                       # Zero-config Vercel Serverless entrypoints (forward to backend/api/)
 ├── frontend/                  # Static HTML, modular CSS, ES module JS, PWA assets
 │   ├── pages/                 # index.html, admin.html, projects.html, hire.html, case-study*.html
 │   ├── css/                   # style.css (tokens/layout), responsive.css (breakpoints), admin.css

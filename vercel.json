@@ -1,80 +1,57 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "version": 2,
-  "builds": [
+  "framework": null,
+  "outputDirectory": "frontend",
+  "headers": [
     {
-      "src": "backend/api/*.js",
-      "use": "@vercel/node"
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" }
+      ]
     },
     {
-      "src": "frontend/**",
-      "use": "@vercel/static"
+      "source": "/admin.html",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
+    },
+    {
+      "source": "/pages/admin.html",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache" },
+        { "key": "Service-Worker-Allowed", "value": "/" }
+      ]
     }
   ],
-  "routes": [
+  "redirects": [
     {
-      "src": "/(.*)",
-      "headers": {
-        "X-Content-Type-Options": "nosniff",
-        "Referrer-Policy": "strict-origin-when-cross-origin",
-        "X-Frame-Options": "SAMEORIGIN"
-      },
-      "continue": true
-    },
-    {
-      "src": "/api/(auth|admin|content|message|request|upload|visit|track)",
-      "dest": "/backend/api/$1.js"
-    },
-    {
-      "src": "/admin\\.html",
-      "headers": {
-        "X-Robots-Tag": "noindex, nofollow",
-        "Cache-Control": "no-store"
-      },
-      "dest": "/frontend/pages/admin.html"
-    },
-    {
-      "src": "/sw\\.js",
-      "headers": {
-        "Cache-Control": "no-cache",
-        "Service-Worker-Allowed": "/"
-      },
-      "dest": "/frontend/sw.js"
-    },
-    {
-      "src": "/$",
-      "dest": "/frontend/pages/index.html"
-    },
-    {
-      "src": "/(index|projects|hire|case-study|case-study-nanotech)\\.html",
-      "dest": "/frontend/pages/$1.html"
-    },
-    {
-      "src": "/(manifest\\.json|robots\\.txt|offline\\.html)",
-      "dest": "/frontend/public/$1"
-    },
-    {
-      "src": "/images/kalam\\.png",
-      "status": 308,
-      "headers": {
-        "Location": "/images/kalam.jpg"
-      }
-    },
-    {
-      "src": "/images/(.*)",
-      "dest": "/frontend/public/images/$1"
-    },
-    {
-      "src": "/icons/(.*)",
-      "dest": "/frontend/public/icons/$1"
-    },
-    {
-      "src": "/css/(.*)",
-      "dest": "/frontend/css/$1"
-    },
-    {
-      "src": "/js/(.*)",
-      "dest": "/frontend/js/$1"
+      "source": "/images/kalam.png",
+      "destination": "/images/kalam.jpg",
+      "permanent": true
     }
+  ],
+  "rewrites": [
+    { "source": "/", "destination": "/pages/index.html" },
+    { "source": "/index.html", "destination": "/pages/index.html" },
+    { "source": "/projects.html", "destination": "/pages/projects.html" },
+    { "source": "/hire.html", "destination": "/pages/hire.html" },
+    { "source": "/case-study.html", "destination": "/pages/case-study.html" },
+    { "source": "/case-study-nanotech.html", "destination": "/pages/case-study-nanotech.html" },
+    { "source": "/admin.html", "destination": "/pages/admin.html" },
+    { "source": "/manifest.json", "destination": "/public/manifest.json" },
+    { "source": "/robots.txt", "destination": "/public/robots.txt" },
+    { "source": "/offline.html", "destination": "/public/offline.html" },
+    { "source": "/images/:path*", "destination": "/public/images/:path*" },
+    { "source": "/icons/:path*", "destination": "/public/icons/:path*" }
   ]
 }
