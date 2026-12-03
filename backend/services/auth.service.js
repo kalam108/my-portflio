@@ -46,7 +46,7 @@ async function me(req) {
 async function logout(req) {
   const token = (req.headers.authorization || "").replace(/^Bearer /, "");
   if (token) {
-    await authRequest("logout", {}, token).catch(() => {});
+    await authRequest("logout", {}, token).catch(() => { });
   }
   return { ok: true };
 }

@@ -79,7 +79,7 @@ async function recordVisit(req, body) {
   });
 
   if (Math.random() < 0.02) {
-    db("rpc/trim_activity", { method: "POST", body: {} }).catch(() => {});
+    db("rpc/trim_activity", { method: "POST", body: {} }).catch(() => { });
   }
 }
 
