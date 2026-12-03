@@ -54,6 +54,13 @@
       "dest": "/frontend/public/$1"
     },
     {
+      "src": "/images/kalam\\.png",
+      "status": 308,
+      "headers": {
+        "Location": "/images/kalam.jpg"
+      }
+    },
+    {
       "src": "/images/(.*)",
       "dest": "/frontend/public/images/$1"
     },

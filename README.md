@@ -12,8 +12,8 @@ kalam-portfolio/
 │   ├── pages/                 # index.html, admin.html, projects.html, hire.html, case-study*.html
 │   ├── css/                   # style.css (tokens/layout), responsive.css (breakpoints), admin.css
 │   ├── js/                    # main.js, admin.js, api.js, auth.js, components/{cards,modals,navigation,utils}.js
-│   ├── public/                # images/ (incl. kalam.png), icons/, manifest.json, robots.txt, offline.html
-│   └── sw.js                  # Service worker (CACHE_VERSION = v14)
+│   ├── public/                # images/ (incl. kalam.jpg), icons/, manifest.json, robots.txt, offline.html
+│   └── sw.js                  # Service worker (CACHE_VERSION = v17)
 ├── backend/                   # Node.js Vercel Serverless Functions (@vercel/node)
 │   ├── api/                   # Thin HTTP entry points (auth, admin, content, message, request, upload, visit, track)
 │   ├── services/              # Business logic (auth, content, upload, analytics)
@@ -36,8 +36,8 @@ kalam-portfolio/
 
 ## Core Features Preserved
 
-- **Public Portfolio (`frontend/pages/index.html`)**: Hero with typing roles and `images/kalam.png` profile photo, About info table & animated counters, Technical Skills bars & tools chips, Featured & All Projects (with filters), Courses & Certificates with `youtube-nocookie.com` video popup, Auto-scrolling Gallery carousel with lightbox & reduced-motion support, Education timeline, Hire Me website request form, Contact form, and dynamic footer social links.
-- **PWA & Offline Support**: Install banner & Apple Home Screen hint, app shortcuts, Web App Manifest, and Service Worker (`frontend/sw.js` at `v14`, caching shell assets while never caching `/api/` or `admin`).
+- **Public Portfolio (`frontend/pages/index.html`)**: Hero with typing roles and `images/kalam.jpg` profile photo, About info table & animated counters, Technical Skills bars & tools chips, Featured & All Projects (with filters), Courses & Certificates with `youtube-nocookie.com` video popup, Auto-scrolling Gallery carousel with lightbox & reduced-motion support, Education timeline, Hire Me website request form, Contact form, and dynamic footer social links.
+- **PWA & Offline Support**: Install banner & Apple Home Screen hint, app shortcuts, Web App Manifest, and Service Worker (`frontend/sw.js` at `v17`, caching shell assets while never caching `/api/` or `admin`).
 - **Super Admin Dashboard (`frontend/pages/admin.html`)**: Separate sidebar/mobile-bar portal with visitor & activity analytics, "Still to do" checklist, unread notifications, full CRUD for all sections, and signed upload + magic-byte inspection.
 - **Zero Client Secrets**: The browser holds no Supabase keys; all calls route through `/api/*`, verified server-side against `public.admins` (`role = 'superadmin'`).
 

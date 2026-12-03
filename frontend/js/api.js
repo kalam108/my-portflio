@@ -2,7 +2,26 @@
 // Frontend API Client (/api/*)
 // =========================================
 
+import { DEFAULT_CONTENT } from "./default-content.js";
 import { showToast } from "./components/utils.js";
+
+function cloneValue(val) {
+  if (Array.isArray(val)) return val.map(cloneValue);
+  if (val && typeof val === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(val)) out[k] = cloneValue(v);
+    return out;
+  }
+  return val;
+}
+
+function applyContent(contentState, source) {
+  Object.keys(contentState).forEach((k) => {
+    if (source[k] !== undefined && source[k] !== null) {
+      contentState[k] = cloneValue(source[k]);
+    }
+  });
+}
 
 export async function rawApi(path, opts) {
   const res = await fetch(path, opts);
@@ -23,6 +42,7 @@ export async function rawApi(path, opts) {
 }
 
 export async function loadPortfolioContent(contentState) {
+  let networkFailed = false;
   try {
     const controller = "AbortController" in window ? new AbortController() : null;
     const timer = setTimeout(() => {
@@ -35,32 +55,36 @@ export async function loadPortfolioContent(contentState) {
     clearTimeout(timer);
     if (!res.ok) throw new Error("status " + res.status);
     const data = await res.json();
-    Object.keys(contentState).forEach((k) => {
-      if (data[k] !== undefined && data[k] !== null) contentState[k] = data[k];
-    });
-    try {
-      localStorage.setItem("contentCopy", JSON.stringify(data));
-    } catch {
-      // ignore storage quota issues
-    }
-    return true;
-  } catch (e) {
-    console.warn("Portfolio content could not be loaded:", e.message);
-    let saved = null;
-    try {
-      saved = JSON.parse(localStorage.getItem("contentCopy") || "null");
-    } catch {
-      saved = null;
-    }
-    if (saved && typeof saved === "object") {
-      Object.keys(contentState).forEach((k) => {
-        if (saved[k] !== undefined && saved[k] !== null) contentState[k] = saved[k];
-      });
-      setTimeout(() => showToast("You are offline — showing the last saved version."), 600);
+    if (data && typeof data === "object" && data.profile) {
+      applyContent(contentState, data);
+      try {
+        localStorage.setItem("contentCopy", JSON.stringify(data));
+      } catch {
+        // ignore storage quota issues
+      }
       return true;
     }
-    return false;
+  } catch (e) {
+    networkFailed = true;
+    console.warn("Portfolio content could not be loaded:", e.message);
   }
+
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem("contentCopy") || "null");
+  } catch {
+    saved = null;
+  }
+  if (saved && typeof saved === "object" && saved.profile) {
+    applyContent(contentState, saved);
+    if (networkFailed) {
+      setTimeout(() => showToast("You are offline — showing the last saved version."), 600);
+    }
+    return true;
+  }
+
+  applyContent(contentState, DEFAULT_CONTENT);
+  return true;
 }
 
 export async function postJson(path, payload) {
@@ -120,7 +144,7 @@ export function sendBeaconJson(url, data) {
       headers: { "Content-Type": "application/json" },
       body,
       keepalive: true
-    }).catch(() => {});
+    }).catch(() => { });
   } catch {
     // counting is optional
   }

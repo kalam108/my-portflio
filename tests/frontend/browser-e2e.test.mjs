@@ -21,7 +21,7 @@ const MOCK_DB = {
     roles: ["Web Developer", "BCA Student", "Flutter Learner"],
     intro: "A BCA student from Itahari, Nepal, who loves building practical websites and is learning to make mobile apps with Flutter.",
     about: "I am Kalam, a Bachelor of Computer Application (BCA) 3rd Semester student.",
-    photo_url: "images/kalam.png",
+    photo_url: "images/kalam.jpg",
     course_label: "BCA, 3rd Semester",
     location: "Itahari, Nepal",
     interest: "Web & App Development",
@@ -201,11 +201,22 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
         for (let i = 0; i < 60 && !document.body.classList.contains('content-ready'); i++) {
           await new Promise(r => setTimeout(r, 50));
         }
-        const img = document.querySelector('[data-p="photo"] img');
+        const box = document.querySelector('.photo-circle.has-photo');
+        const img = box ? box.querySelector('img') : null;
+        const boxCs = box ? getComputedStyle(box) : null;
+        const afterCs = box ? getComputedStyle(box, '::after') : null;
+        const imgCs = img ? getComputedStyle(img) : null;
         const sw = ('serviceWorker' in navigator) ? Boolean(await navigator.serviceWorker.getRegistration()) : false;
         return {
           name: document.querySelector('h1[data-p="name"]')?.textContent,
           photoLoaded: img ? img.complete && img.naturalWidth > 0 : false,
+          photoSrc: img ? new URL(img.src).pathname : '',
+          heroWidth: boxCs ? boxCs.width : '',
+          heroHeight: boxCs ? boxCs.height : '',
+          heroBorder: boxCs ? boxCs.borderTopWidth : '',
+          heroOverflow: boxCs ? boxCs.overflow : '',
+          afterContent: afterCs ? afterCs.content : '',
+          imgTransform: imgCs ? imgCs.transform : '',
           overflow: document.documentElement.scrollWidth > window.innerWidth,
           projectsCount: document.querySelectorAll('#allProjectsGrid .project').length,
           coursesCount: document.querySelectorAll('#coursesGrid .course-card').length,
@@ -217,11 +228,23 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
 
     assert.equal(desktop.name, "Kalam Kumar Chaudhary");
     assert.equal(desktop.photoLoaded, true);
+    assert.equal(desktop.photoSrc, "/images/kalam.jpg");
+    assert.equal(desktop.heroWidth, "320px");
+    assert.equal(desktop.heroHeight, "320px");
+    assert.equal(desktop.heroBorder, "4px");
+    assert.equal(desktop.heroOverflow, "hidden");
+    assert.ok(desktop.afterContent && desktop.afterContent !== "none");
+    assert.ok(desktop.imgTransform && desktop.imgTransform !== "none");
     assert.equal(desktop.overflow, false);
     assert.equal(desktop.projectsCount, 2);
     assert.equal(desktop.coursesCount, 2);
     assert.equal(desktop.skillsCount, 7);
     assert.equal(desktop.swRegistered, true);
+
+    // Check 308 redirect from legacy /images/kalam.png -> /images/kalam.jpg
+    const pngRedirect = await fetch(`${baseUrl}/images/kalam.png`, { redirect: "manual" });
+    assert.equal(pngRedirect.status, 308);
+    assert.equal(pngRedirect.headers.get("location"), "/images/kalam.jpg");
 
     // Test interactive modals, filters, dark mode, and form submissions
     const interactions = await cdp.evalExpr(`
@@ -290,16 +313,33 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
     await cdp.send("Page.navigate", { url: `${baseUrl}/index.html` });
     await waitForLoad(cdp);
     const mobile = await cdp.evalExpr(`
-      (() => {
+      (async () => {
+        for (let i = 0; i < 60 && !document.body.classList.contains('content-ready'); i++) {
+          await new Promise(r => setTimeout(r, 50));
+        }
         const bnav = document.querySelector('.bottom-nav');
+        const box = document.querySelector('.photo-circle.has-photo');
+        const cs = box ? getComputedStyle(box) : null;
+        document.getElementById('themeBtn').click();
+        const darkActive = document.body.classList.contains('dark');
+        const darkOverflow = document.documentElement.scrollWidth > window.innerWidth;
+        document.getElementById('themeBtn').click();
         return {
           overflow: document.documentElement.scrollWidth > window.innerWidth,
-          bottomNavVisible: getComputedStyle(bnav).display !== 'none'
+          bottomNavVisible: getComputedStyle(bnav).display !== 'none',
+          photoW: cs ? cs.width : '',
+          photoH: cs ? cs.height : '',
+          darkActive,
+          darkOverflow
         };
       })()
     `);
     assert.equal(mobile.overflow, false);
     assert.equal(mobile.bottomNavVisible, true);
+    assert.equal(mobile.photoW, "230px");
+    assert.equal(mobile.photoH, "230px");
+    assert.equal(mobile.darkActive, true);
+    assert.equal(mobile.darkOverflow, false);
 
     // Verify offline.html renders without errors
     await cdp.send("Page.navigate", { url: `${baseUrl}/offline.html` });
@@ -314,6 +354,52 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
         e.params.response.url.startsWith(baseUrl)
     );
     assert.equal(badAssets.length, 0, "Unexpected 4xx/5xx asset responses: " + JSON.stringify(badAssets));
+
+    // 5. Fallback check with no DB connected and no localStorage cache
+    const noDbServer = createAppServer({
+      mockHandlers: {
+        content: (_req, res) => {
+          res.statusCode = 500;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(JSON.stringify({ error: "Database unavailable" }));
+        },
+        visit: (_req, res) => { res.statusCode = 204; res.end(); },
+        track: (_req, res) => { res.statusCode = 204; res.end(); }
+      }
+    });
+    await new Promise((r) => noDbServer.listen(0, "127.0.0.1", r));
+    const noDbPort = noDbServer.address().port;
+    try {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+      await cdp.send("Page.navigate", { url: `http://127.0.0.1:${noDbPort}/` });
+      await waitForLoad(cdp);
+      await cdp.evalExpr("localStorage.clear(); location.reload();");
+      await waitForLoad(cdp);
+      const fallback = await cdp.evalExpr(`
+        (async () => {
+          for (let i = 0; i < 60 && !document.body.classList.contains('content-ready'); i++) {
+            await new Promise(r => setTimeout(r, 50));
+          }
+          const img = document.querySelector('[data-p="photo"] img');
+          return {
+            name: document.querySelector('h1[data-p="name"]')?.textContent,
+            photoLoaded: img ? img.complete && img.naturalWidth > 0 : false,
+            skillsCount: document.querySelectorAll('#skillsGrid .skill').length,
+            projectsCount: document.querySelectorAll('#allProjectsGrid .project').length,
+            coursesCount: document.querySelectorAll('#coursesGrid .course-card').length,
+            aboutLen: (document.querySelector('[data-p="about"]')?.textContent || '').length
+          };
+        })()
+      `);
+      assert.equal(fallback.name, "Kalam Kumar Chaudhary");
+      assert.equal(fallback.photoLoaded, true);
+      assert.equal(fallback.skillsCount, 7);
+      assert.equal(fallback.projectsCount, 4);
+      assert.equal(fallback.coursesCount, 3);
+      assert.ok(fallback.aboutLen > 50);
+    } finally {
+      noDbServer.close();
+    }
 
     try { await cdp.send("Browser.close"); } catch {}
   } finally {

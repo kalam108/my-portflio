@@ -43,7 +43,7 @@ cp .env.example .env
    5. `database/migrations/005_other_skills_and_experience.sql`
    6. `database/migrations/006_visitor_activity_tracking.sql`
    7. `database/policies/rls_policies.sql`
-   8. `database/seeds/initial_content.sql` (seed content; sets initial profile photo to `images/kalam.png`)
+   8. `database/seeds/initial_content.sql` (seed content; sets initial profile photo to `images/kalam.jpg`)
 3. Open **Authentication → Users → Add user** and create your admin login account.
 4. Open **Authentication → Sign In / Providers** and disable **Allow new users to sign up**.
 5. Grant superadmin access in **SQL Editor** (replace `YOUR-LOGIN-EMAIL`):
@@ -111,5 +111,5 @@ npm run test:frontend
 3. Add the environment variables from Section 2 under **Settings → Environment Variables** (Production & Preview).
 4. Trigger a redeploy so functions pick up the variables.
 
-> **PWA Cache Refresh:** Whenever you update cached static files in `frontend/`, bump `CACHE_VERSION` inside `frontend/sw.js` (currently `"v14"`).
+> **PWA Cache Refresh:** Whenever you update cached static files in `frontend/`, bump `CACHE_VERSION` inside `frontend/sw.js` (currently `"v17"`).
 

@@ -16,7 +16,7 @@ Run SQL files in Supabase SQL Editor in this exact sequence:
 5. `database/migrations/005_other_skills_and_experience.sql` — Adds `other_skills text[]` and `experience text[]` to `profile` and appends `Linux`/`Docker` tools.
 6. `database/migrations/006_visitor_activity_tracking.sql` — Extends `visits` (`visit_id`, `device`, `country`, `city`, `source`, `seconds`), creates `visit_events`, `activity_stats()`, and `trim_activity()` (90-day retention).
 7. `database/policies/rls_policies.sql` — Enables RLS across all tables, grants public `SELECT` only on `published = true` content tables, and revokes anonymous/authenticated execution of internal analytics RPC functions.
-8. `database/seeds/initial_content.sql` — Idempotent seed content (profile photo defaults to `images/kalam.png`, skills, education, courses, projects, NanoTech case study).
+8. `database/seeds/initial_content.sql` — Idempotent seed content (profile photo defaults to `images/kalam.jpg`, skills, education, courses, projects, NanoTech case study).
 
 ---
 

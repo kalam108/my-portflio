@@ -3,7 +3,7 @@
 // =========================================
 
 // Bump CACHE_VERSION whenever static assets or pages change.
-const CACHE_VERSION = "v14";
+const CACHE_VERSION = "v17";
 const CACHE_NAME = "kalam-portfolio-" + CACHE_VERSION;
 
 const APP_SHELL = [
@@ -13,6 +13,7 @@ const APP_SHELL = [
   "/css/responsive.css",
   "/js/main.js",
   "/js/api.js",
+  "/js/default-content.js",
   "/js/components/modals.js",
   "/js/components/cards.js",
   "/js/components/navigation.js",
@@ -23,7 +24,7 @@ const APP_SHELL = [
   "/icons/icon-512.png",
   "/icons/icon-maskable-192.png",
   "/icons/icon-maskable-512.png",
-  "/images/kalam.png",
+  "/images/kalam.jpg",
   "/offline.html"
 ];
 

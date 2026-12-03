@@ -622,7 +622,7 @@ function fieldHtml(f, v) {
   else if (f.type === "color") input = `<input type="color" class="color" id="${id}" value="${esc(/^#[0-9a-f]{6}$/i.test(v) ? v : "#ede9fe")}">`;
   else if (f.type === "file") {
     const link = safeLink(v);
-    const preview = link ? (/\.pdf($|\?)/i.test(link) ? `<a href="${esc(link)}" target="_blank" rel="noopener">PDF ↗</a>` : `<img src="${esc(link)}" alt="">`) : "";
+    const preview = link ? (/\.pdf($|\?)/i.test(link) ? `<a href="${esc(link)}" target="_blank" rel="noopener">PDF ↗</a>` : `<span class="file-preview"><img src="${esc(link)}" alt=""></span>`) : "";
     input =
       `<span class="file-box" data-file="${f.k}"><input type="hidden" id="${id}" value="${esc(link)}">${preview}` +
       `<input type="file" accept="${f.pdf ? "application/pdf" : f.bucket === "certificates" ? "image/jpeg,image/png,image/webp,application/pdf" : "image/jpeg,image/png,image/webp"}" data-bucket="${f.bucket}" data-for="${id}">` +
@@ -656,7 +656,17 @@ function showForm(key, row, single) {
     $("#saveBtn").disabled = true;
     status.textContent = "Uploading…";
     try {
-      target.value = await uploadFile(input.files[0], input.dataset.bucket);
+      const uploadedUrl = await uploadFile(input.files[0], input.dataset.bucket);
+      target.value = uploadedUrl;
+      const box = input.closest(".file-box");
+      if (box) {
+        const prev = box.querySelector(".file-preview, img, a");
+        if (prev) prev.remove();
+        const node = /\.pdf($|\?)/i.test(uploadedUrl)
+          ? `<a href="${esc(uploadedUrl)}" target="_blank" rel="noopener">PDF ↗</a>`
+          : `<span class="file-preview"><img src="${esc(uploadedUrl)}" alt=""></span>`;
+        target.insertAdjacentHTML("afterend", node);
+      }
       status.textContent = "Uploaded ✓";
     } catch (err) {
       status.textContent = "";
@@ -672,7 +682,7 @@ function showForm(key, row, single) {
     if (!c) return;
     $("#" + c.dataset.clear).value = "";
     const box = c.closest(".file-box");
-    const img = box.querySelector("img, a");
+    const img = box.querySelector(".file-preview, img, a");
     if (img) img.remove();
     c.remove();
   });

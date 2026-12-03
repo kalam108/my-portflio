@@ -82,6 +82,13 @@ export function createAppServer({ mockHandlers = null } = {}) {
       return handler(req, res);
     }
 
+    if (pathname === "/images/kalam.png") {
+      res.statusCode = 308;
+      res.setHeader("Location", "/images/kalam.jpg");
+      res.end();
+      return;
+    }
+
     const filePath = resolveStaticRoute(pathname);
     const frontendRoot = path.join(ROOT, "frontend");
     if (!filePath || !path.resolve(filePath).startsWith(frontendRoot) || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {

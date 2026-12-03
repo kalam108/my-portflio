@@ -103,10 +103,10 @@ test("Admin field cleaning validates URLs, relative local images, slugs, and UUI
   assert.throws(() => cleanAdminFields(ADMIN_TABLES.profile, { github_url: "javascript:alert(1)" }, false), /https:\/\//);
   const profileClean = cleanAdminFields(
     ADMIN_TABLES.profile,
-    { photo_url: "images/kalam.png", github_url: "https://github.com/kalam108" },
+    { photo_url: "images/kalam.jpg", github_url: "https://github.com/kalam108" },
     false
   );
-  assert.equal(profileClean.photo_url, "images/kalam.png");
+  assert.equal(profileClean.photo_url, "images/kalam.jpg");
 
   assert.throws(() => cleanAdminFields(ADMIN_TABLES.case_studies, { slug: "INVALID SLUG!" }, false), /Slug/);
   assert.throws(() => uuid("not-a-uuid"), /Bad id/);
@@ -127,6 +127,13 @@ test("Analytics helpers detect device, referrer source, and valid track events",
   assert.equal(detectDevice("Mozilla/5.0 (Windows NT 10.0; Win64; x64)"), "computer");
 
   assert.equal(detectSource("", "app", "kalam.dev"), "Installed app");
+  assert.equal(detectSource("", "linkedin", "kalam.dev"), "LinkedIn");
+  assert.equal(detectSource("", "fb", "kalam.dev"), "Facebook");
+  assert.equal(detectSource("", "instagram", "kalam.dev"), "Instagram");
+  assert.equal(detectSource("", "whatsapp", "kalam.dev"), "WhatsApp");
+  assert.equal(detectSource("", "youtube", "kalam.dev"), "YouTube");
+  assert.equal(detectSource("", "github", "kalam.dev"), "GitHub");
+  assert.equal(detectSource("", "newsletter", "kalam.dev"), "Newsletter");
   assert.equal(detectSource("https://www.google.com/search?q=kalam", "", "kalam.dev"), "Google");
   assert.equal(detectSource("https://kalam.dev/#projects", "", "kalam.dev"), "Direct");
 

@@ -75,7 +75,7 @@ export function renderProfile(p, content) {
   }
 
   document.querySelectorAll('[data-p="photo"]').forEach((box) => {
-    const url = sanitizeUrl(p.photo_url) || "/images/kalam.png";
+    const url = sanitizeUrl(p.photo_url) || "/images/kalam.jpg";
     box.innerHTML = url
       ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(p.name || "Kalam Kumar Chaudhary")}">`
       : escapeHtml(String(p.name || "").trim().charAt(0).toUpperCase());

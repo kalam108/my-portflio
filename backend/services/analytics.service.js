@@ -28,10 +28,31 @@ const SOURCES = [
   [/tiktok/, "TikTok"]
 ];
 
+const UTM_ALIASES = [
+  [/^(google|google\.com)$/, "Google"],
+  [/^(search|bing|duckduckgo|yahoo)$/, "Search"],
+  [/^(facebook|fb|messenger)$/, "Facebook"],
+  [/^(instagram|ig)$/, "Instagram"],
+  [/^(linkedin|lnkd\.in)$/, "LinkedIn"],
+  [/^(whatsapp|wa|wa\.me)$/, "WhatsApp"],
+  [/^(youtube|yt|youtu\.be)$/, "YouTube"],
+  [/^(github)$/, "GitHub"],
+  [/^(twitter|x|t\.co|x\.com)$/, "X / Twitter"],
+  [/^(tiktok)$/, "TikTok"]
+];
+
 function detectSource(ref, src, host) {
   const s = clean(src, 20).toLowerCase();
   if (s === "app") return "Installed app";
-  if (s) return s.charAt(0).toUpperCase() + s.slice(1);
+  if (s) {
+    for (const [re, name] of UTM_ALIASES) {
+      if (re.test(s)) return name;
+    }
+    for (const [re, name] of SOURCES) {
+      if (re.test(s)) return name;
+    }
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
   let h = "";
   try {
     h = new URL(String(ref || "")).hostname.replace(/^www\./, "").toLowerCase();
