@@ -1,86 +1,67 @@
-# Kalam Portfolio + its own Admin
+# Kalam Portfolio + Super Admin
 
-An admin panel completely separate from NanoTech: its own Supabase project, its own login,
-its own panel at **/admin.html**. Works on desktop and mobile.
+Personal portfolio website, PWA, privacy-first analytics engine, and standalone Super Admin dashboard for **Kalam Kumar Chaudhary** — organized into a clean frontend, backend, database, documentation, and test architecture.
 
-## How it is built (follows the plan)
+---
 
-| Part | What |
-|---|---|
-| Website | **one page**: `index.html` (Hero, Projects, Skills, About, Courses, Gallery, Hire Me, Contact). Case studies open in a popup: `index.html?case=nanotech`. Old links (`projects.html`, `hire.html`, `case-study.html?slug=…`) still work and jump to the right part. |
-| Admin | `admin.html` + `js/admin.js` + `css/admin.css` (desktop sidebar, mobile bottom bar) |
-| Backend | `api/` — Vercel functions. The **only** place that holds the service_role key |
-| Database | `supabase/schema.sql` — tables, RLS, buckets, your starting content |
+## Architecture Overview
 
-- The browser has **no Supabase client and no keys**. Website and admin talk only to `/api/...`.
-- Admin = a row in the `admins` table with role `superadmin` (not an email written in code). Checked on every API call.
-- Visitors can only read *published* content. Writing is only done by the backend.
-- Forms: hidden spam trap, "too fast" check, max 3 requests / 5 messages per hour from one connection.
-- New requests and unread messages show on the 🔔 bell (checks every minute), and a
-  **Telegram message** is sent to your phone (Jarvis bot) the moment a form is sent.
-- Dashboard → **Visitor activity** (last 7 days): phone or computer, where they came from (Google, Facebook…),
-  rough city (from Vercel), which sections they scrolled to, which buttons they clicked, time spent, and a list of
-  recent visitors. No names, no IP addresses, no cookies; activity older than 90 days is deleted.
-- Dashboard: new requests, messages, **website visitors** (counted without cookies) and a
-  **"Still to do"** list of empty things on the site (each item disappears once filled).
-- Footer on every page: Facebook, WhatsApp, LinkedIn, GitHub, YouTube, Email — fill them in
-  Admin → Profile; empty ones are hidden.
-- Uploads: only JPG / PNG / WebP (+ PDF for certificates), max 5 MB, photos shrunk to 1600px before upload,
-  and the server checks the real bytes of the file (a renamed file is deleted).
-- No mock data. If a list is empty, that section is hidden. Real errors are shown, never hidden.
-- The service worker never caches `/api` or the admin.
-
-## Setup (one time)
-
-**1. Supabase (new project, separate account)**
-1. supabase.com → New project.
-2. SQL Editor → paste all of `supabase/schema.sql` → Run.
-   (Already ran an older schema.sql? Run `supabase/update-1.sql`, then `update-2.sql`, `update-3.sql`, `update-4.sql`, `update-5.sql`.)
-3. Authentication → Users → **Add user** (your email + strong password).
-4. Authentication → Sign In / Providers → turn **off** "Allow new users to sign up".
-5. SQL Editor → find the commented block with `YOUR-LOGIN-EMAIL` in `schema.sql`, put your login email there and run only that block
-   (this makes you superadmin).
-6. Project Settings → API → copy **Project URL**, **anon public** key and **service_role** key.
-
-**2. GitHub (private repo)** — push this folder. Never commit a `.env` file.
-
-**3. Vercel** — New Project → import the repo (Framework: Other, no build command).
-Settings → Environment Variables (Production + Preview):
-
+```text
+kalam-portfolio/
+├── frontend/                  # Static HTML, modular CSS, ES module JS, PWA assets
+│   ├── pages/                 # index.html, admin.html, projects.html, hire.html, case-study*.html
+│   ├── css/                   # style.css (tokens/layout), responsive.css (breakpoints), admin.css
+│   ├── js/                    # main.js, admin.js, api.js, auth.js, components/{cards,modals,navigation,utils}.js
+│   ├── public/                # images/ (incl. kalam.png), icons/, manifest.json, robots.txt, offline.html
+│   └── sw.js                  # Service worker (CACHE_VERSION = v14)
+├── backend/                   # Node.js Vercel Serverless Functions (@vercel/node)
+│   ├── api/                   # Thin HTTP entry points (auth, admin, content, message, request, upload, visit, track)
+│   ├── services/              # Business logic (auth, content, upload, analytics)
+│   ├── middleware/            # RBAC (auth.middleware.js), rate-limit.js, validation.js
+│   ├── config/                # Supabase REST/Auth/Storage client (supabase.js)
+│   └── utils/                 # Shared helpers, IP hashing, Telegram alerts (helpers.js)
+├── database/                  # Ordered PostgreSQL migrations, RLS policies, and seed data
+│   ├── migrations/            # 001_initial_schema.sql … 006_visitor_activity_tracking.sql
+│   ├── policies/              # rls_policies.sql
+│   └── seeds/                 # initial_content.sql
+├── docs/                      # Setup, API, and Database guides
+├── tests/                     # Local dev server + backend & frontend/E2E test suites
+├── .env.example
+├── .gitignore
+├── package.json
+└── vercel.json
 ```
-PORTFOLIO_SUPABASE_URL        = https://xxxx.supabase.co
-PORTFOLIO_SUPABASE_ANON_KEY   = (anon public key)
-PORTFOLIO_SERVICE_ROLE_KEY    = (service_role key)   ← server only, never in any file
-RATE_LIMIT_SALT               = (any long random text)
-TELEGRAM_BOT_TOKEN            = (your Jarvis bot token)     ← optional
-TELEGRAM_CHAT_ID              = (your chat id)              ← optional
-```
-Never paste the Telegram token or keys into chat, screenshots or code.
-Redeploy after adding them. Then add your domain (and www).
 
-**4. Log in** at `https://your-domain/admin.html` (there is also a small “Admin” link in the footer).
+---
 
-**Disconnect:** remove the four environment variables in Vercel (or delete your row in `admins`)
-and redeploy — the admin and forms stop working, the database stays safe.
+## Core Features Preserved
 
-## Install as an app (Android / iPhone / computer)
-- **Android (Chrome):** open the site → an “Install Kalam.” card appears (or ⋮ menu → *Install app*). It gets its own icon,
-  opens full-screen without the browser bar, and long-pressing the icon shows shortcuts: Projects, Hire Me, Contact.
-  If someone closed the card, a small “📲 Install app” button stays in the footer.
-- **iPhone (Safari):** a hint shows *Share → Add to Home Screen*.
-- **Offline:** the app keeps the last loaded content on the phone, so it still opens without internet
-  (a page never opened before shows a small “You are offline” page).
-- **Updates:** after you deploy, open phones show “A new version is ready — Refresh”.
-- The install requires HTTPS (Vercel gives it automatically).
+- **Public Portfolio (`frontend/pages/index.html`)**: Hero with typing roles and `images/kalam.png` profile photo, About info table & animated counters, Technical Skills bars & tools chips, Featured & All Projects (with filters), Courses & Certificates with `youtube-nocookie.com` video popup, Auto-scrolling Gallery carousel with lightbox & reduced-motion support, Education timeline, Hire Me website request form, Contact form, and dynamic footer social links.
+- **PWA & Offline Support**: Install banner & Apple Home Screen hint, app shortcuts, Web App Manifest, and Service Worker (`frontend/sw.js` at `v14`, caching shell assets while never caching `/api/` or `admin`).
+- **Super Admin Dashboard (`frontend/pages/admin.html`)**: Separate sidebar/mobile-bar portal with visitor & activity analytics, "Still to do" checklist, unread notifications, full CRUD for all sections, and signed upload + magic-byte inspection.
+- **Zero Client Secrets**: The browser holds no Supabase keys; all calls route through `/api/*`, verified server-side against `public.admins` (`role = 'superadmin'`).
 
-## Testing on your computer
-The `/api` part needs Vercel's runner: `npm i -g vercel` then `vercel dev` in this folder
-(with the same variables in a local `.env` file that is **not** committed).
-Opening `index.html` directly will show empty sections, because there is no data without the API.
+---
 
-## Things to fill in Super Admin
-- Courses → Apna College: your real progress % and video link.
-- Case Studies → NanoTech: Challenges, Result, screenshots (empty parts stay hidden).
-- Profile → Other Skills, Work Experience, Hobbies & Interests (comma lists), photo, CV (PDF — the “Download CV” button shows only after this); Gallery → real photos.
+## Quick Start
 
-After changing site files, bump `CACHE_VERSION` in `sw.js` (v12 → v13) so phones get the update.
+1. **Configure Environment**: Copy `.env.example` to `.env` and fill in your Supabase keys (`PORTFOLIO_SUPABASE_URL`, `PORTFOLIO_SUPABASE_ANON_KEY`, `PORTFOLIO_SERVICE_ROLE_KEY`, `RATE_LIMIT_SALT`, plus optional Telegram variables).
+2. **Initialize Database**: Run `database/migrations/001`–`006`, `database/policies/rls_policies.sql`, and `database/seeds/initial_content.sql` in Supabase SQL Editor.
+3. **Run Locally (Port `2002`)**:
+   ```bash
+   npm run dev
+   ```
+   Open `http://127.0.0.1:2002/` (or `http://127.0.0.1:2002/admin.html`).
+4. **Verify Syntax & Tests**:
+   ```bash
+   npm run check:syntax
+   npm test
+   ```
+
+---
+
+## Documentation
+
+- [Setup & Deployment Guide](docs/setup.md)
+- [API Documentation](docs/api-documentation.md)
+- [Database Architecture & RLS](docs/database.md)

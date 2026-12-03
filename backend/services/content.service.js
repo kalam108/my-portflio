@@ -1,0 +1,190 @@
+// =========================================
+// Content, Forms & Admin CRUD Service
+// =========================================
+
+const { db } = require("../config/supabase");
+const { checkRateLimit } = require("../middleware/rate-limit");
+const {
+  ADMIN_TABLES,
+  cleanAdminFields,
+  uuid
+} = require("../middleware/validation");
+const { httpError, notifyTelegram } = require("../utils/helpers");
+
+const ORDER = "order=sort.asc,created_at.asc";
+
+async function getPublicContent() {
+  const [profile, skills, education, courses, projects, caseStudies, gallery] = await Promise.all([
+    db(
+      "profile?select=name,roles,intro,about,photo_url,course_label,location,interest,languages,email,phone,whatsapp,github_url,linkedin_url,facebook_url,youtube_url,cv_url,tools,hobbies,other_skills,experience,practicals_count&published=is.true&id=eq.1"
+    ),
+    db(`skills?select=id,name,level&published=is.true&${ORDER}`),
+    db(`education?select=id,title,detail,institution,note,years&published=is.true&${ORDER}`),
+    db(`courses?select=id,title,provider,source,status,progress,note,certificate_url,youtube_url&published=is.true&${ORDER}`),
+    db(`projects?select=id,title,description,category,icon,color,image_url,tech,link_url,link_label,featured,case_study_slug&published=is.true&${ORDER}`),
+    db(`case_studies?select=slug,title,tag,lead,client,site_type,built_with,live_url,cover_url,problem,features,challenges,before_url,after_url,result&published=is.true&${ORDER}`),
+    db(`gallery?select=id,image_url,caption&published=is.true&${ORDER}`)
+  ]);
+
+  const published = new Set(caseStudies.map((c) => c.slug));
+  for (const p of projects) {
+    if (!published.has(p.case_study_slug)) p.case_study_slug = "";
+  }
+
+  return {
+    profile: profile[0] || null,
+    skills,
+    education,
+    courses,
+    projects,
+    caseStudies,
+    gallery
+  };
+}
+
+async function getAdminSummary(full) {
+  const [reqs, msgs] = await Promise.all([
+    db("website_requests?select=id&status=eq.new&limit=100"),
+    db("messages?select=id&is_read=is.false&limit=100")
+  ]);
+
+  if (!full) {
+    return { newRequests: reqs.length, unreadMessages: msgs.length };
+  }
+
+  const [profile, courses, projects, gallery, cases, latest, visitors, activity] = await Promise.all([
+    db("profile?select=photo_url,cv_url,facebook_url,linkedin_url,youtube_url,whatsapp&id=eq.1"),
+    db("courses?select=title,provider,source,status,progress,youtube_url,certificate_url&order=sort.asc"),
+    db("projects?select=featured,image_url,title"),
+    db("gallery?select=id"),
+    db("case_studies?select=title,challenges,result,cover_url&order=sort.asc"),
+    db("website_requests?select=name,business_name,website_type,budget,created_at,status&order=created_at.desc&limit=1"),
+    db("rpc/visitor_stats", { method: "POST", body: {} }).catch(() => null),
+    db("rpc/activity_stats", { method: "POST", body: {} }).catch(() => null)
+  ]);
+
+  const todo = [];
+  const p = profile[0] || {};
+  if (!p.photo_url) todo.push({ text: "Add your profile photo", go: "profile" });
+  if (!p.cv_url) {
+    todo.push({ text: "Upload your CV (PDF) — the Download CV button shows after that", go: "profile" });
+  }
+  for (const c of courses) {
+    const name = `${c.title}, ${c.provider}`;
+    if (c.source === "youtube" && !c.youtube_url) todo.push({ text: `Add the YouTube link — ${name}`, go: "courses" });
+    if (c.status === "in_progress" && !c.progress) todo.push({ text: `Update progress — ${name}`, go: "courses" });
+    if (c.status === "completed" && !c.certificate_url) todo.push({ text: `Upload certificate — ${name}`, go: "courses" });
+  }
+  for (const cs of cases) {
+    if (!cs.challenges) todo.push({ text: `Write Challenges — ${cs.title} case study`, go: "case_studies" });
+    if (!cs.result) todo.push({ text: `Write Result — ${cs.title} case study`, go: "case_studies" });
+    if (!cs.cover_url) todo.push({ text: `Add screenshots — ${cs.title} case study`, go: "case_studies" });
+  }
+  if (!gallery.length) todo.push({ text: "Upload gallery photos", go: "gallery" });
+  const noLinks = ["facebook_url", "linkedin_url", "youtube_url", "whatsapp"].filter((k) => !p[k]).length;
+  if (noLinks) todo.push({ text: `Add your social links in Profile (${noLinks} empty)`, go: "profile" });
+
+  return {
+    newRequests: reqs.length,
+    unreadMessages: msgs.length,
+    counts: {
+      courses: courses.length,
+      inProgress: courses.filter((c) => c.status === "in_progress").length,
+      projects: projects.length,
+      onHome: projects.filter((x) => x.featured).length,
+      gallery: gallery.length
+    },
+    latestRequest: latest[0] || null,
+    visitors,
+    activity,
+    todo
+  };
+}
+
+function getTableConfig(table) {
+  const cfg = ADMIN_TABLES[table];
+  if (!cfg) throw httpError(400, "Unknown section.");
+  return cfg;
+}
+
+async function listAdminTable(table) {
+  const cfg = getTableConfig(table);
+  if (cfg.single) {
+    const rows = await db(`${table}?select=*&id=eq.1`);
+    return rows[0] || {};
+  }
+  const order = cfg.order || "sort.asc,created_at.asc";
+  return db(`${table}?select=*&order=${order}`);
+}
+
+async function createAdminRow(table, rawBody) {
+  const cfg = getTableConfig(table);
+  if (cfg.single) throw httpError(405, "Method not allowed");
+  if (cfg.noCreate) throw httpError(405, "Not allowed.");
+  const body = cleanAdminFields(cfg, rawBody, true);
+  const rows = await db(table, { method: "POST", body, prefer: "return=representation" });
+  return rows[0];
+}
+
+async function updateAdminRow(table, id, rawBody) {
+  const cfg = getTableConfig(table);
+  const body = cleanAdminFields(cfg, rawBody, false);
+  if (cfg.single) {
+    const rows = await db(`${table}?on_conflict=id`, {
+      method: "POST",
+      body: { id: 1, ...body },
+      prefer: "resolution=merge-duplicates,return=representation"
+    });
+    return rows[0];
+  }
+  if (!Object.keys(body).length) throw httpError(400, "Nothing to save.");
+  const rows = await db(`${table}?id=eq.${uuid(id)}`, {
+    method: "PATCH",
+    body,
+    prefer: "return=representation"
+  });
+  if (!rows.length) throw httpError(404, "That item no longer exists.");
+  return rows[0];
+}
+
+async function deleteAdminRow(table, id) {
+  const cfg = getTableConfig(table);
+  if (cfg.single) throw httpError(405, "Method not allowed");
+  await db(`${table}?id=eq.${uuid(id)}`, { method: "DELETE" });
+  return { ok: true };
+}
+
+async function submitMessage(row, hash) {
+  await checkRateLimit("messages", hash, 5, 60);
+  await db("messages", { method: "POST", body: { ...row, ip_hash: hash }, prefer: "return=minimal" });
+  await notifyTelegram(`✉️ New message: ${row.subject}\n${row.name} · ${row.email}\n\n${row.message}`);
+  return { ok: true };
+}
+
+async function submitWebsiteRequest(row, hash) {
+  await checkRateLimit("website_requests", hash, 3, 60);
+  await db("website_requests", { method: "POST", body: { ...row, ip_hash: hash }, prefer: "return=minimal" });
+
+  const lines = [
+    "🆕 New website request",
+    `${row.name}${row.business_name ? " · " + row.business_name : ""}`,
+    `📞 ${row.phone}${row.email ? "  ✉️ " + row.email : ""}`,
+    `🌐 ${row.website_type}${row.budget ? " · " + row.budget : ""}${row.deadline ? " · " + row.deadline : ""}`
+  ];
+  if (row.features.length) lines.push(`✅ ${row.features.join(", ")}`);
+  lines.push("", row.details);
+  await notifyTelegram(lines.join("\n"));
+  return { ok: true };
+}
+
+module.exports = {
+  getPublicContent,
+  getAdminSummary,
+  listAdminTable,
+  createAdminRow,
+  updateAdminRow,
+  deleteAdminRow,
+  submitMessage,
+  submitWebsiteRequest
+};
+
