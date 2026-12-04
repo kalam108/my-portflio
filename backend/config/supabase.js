@@ -2,29 +2,29 @@
 // Backend Supabase Configuration & REST Clients
 // =========================================
 // Keys come ONLY from server environment variables:
-//   PORTFOLIO_SUPABASE_URL
-//   PORTFOLIO_SUPABASE_ANON_KEY
-//   PORTFOLIO_SERVICE_ROLE_KEY
+//   PORTFOLIO_SUPABASE_URL         (or SUPABASE_URL)
+//   PORTFOLIO_SUPABASE_ANON_KEY    (or SUPABASE_PUBLISHABLE_KEY / SUPABASE_ANON_KEY)
+//   PORTFOLIO_SERVICE_ROLE_KEY     (or SUPABASE_SECRET_KEY / SUPABASE_SERVICE_ROLE_KEY)
 
 const { httpError } = require("../utils/helpers");
 
-function env(name) {
-  const v = process.env[name];
-  if (!v) {
-    throw httpError(
-      500,
-      `Server setting ${name} is missing. Add it in Vercel → Settings → Environment Variables.`
-    );
+function env(...names) {
+  for (const name of names) {
+    const v = process.env[name];
+    if (v) return v;
   }
-  return v;
+  throw httpError(
+    500,
+    `Server setting ${names[0]} (or ${names.slice(1).join(" / ")}) is missing. Add it in Vercel → Settings → Environment Variables.`
+  );
 }
 
 function supabaseUrl() {
-  return env("PORTFOLIO_SUPABASE_URL").replace(/\/+$/, "");
+  return env("PORTFOLIO_SUPABASE_URL", "SUPABASE_URL").replace(/\/+$/, "");
 }
 
 async function db(path, { method = "GET", body, prefer, headers = {} } = {}) {
-  const key = env("PORTFOLIO_SERVICE_ROLE_KEY");
+  const key = env("PORTFOLIO_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY");
   const res = await fetch(`${supabaseUrl()}/rest/v1/${path}`, {
     method,
     headers: {
@@ -53,7 +53,7 @@ async function db(path, { method = "GET", body, prefer, headers = {} } = {}) {
 }
 
 async function authRequest(path, body, token) {
-  const anon = env("PORTFOLIO_SUPABASE_ANON_KEY");
+  const anon = env("PORTFOLIO_SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_ANON_KEY");
   const res = await fetch(`${supabaseUrl()}/auth/v1/${path}`, {
     method: "POST",
     headers: {
@@ -76,7 +76,7 @@ async function authRequest(path, body, token) {
 
 async function fetchAuthUser(token) {
   if (!token) return null;
-  const key = env("PORTFOLIO_SERVICE_ROLE_KEY");
+  const key = env("PORTFOLIO_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY");
   const res = await fetch(`${supabaseUrl()}/auth/v1/user`, {
     headers: { apikey: key, Authorization: `Bearer ${token}` }
   });
@@ -85,7 +85,7 @@ async function fetchAuthUser(token) {
 }
 
 function storageRequest(path, opts = {}) {
-  const key = env("PORTFOLIO_SERVICE_ROLE_KEY");
+  const key = env("PORTFOLIO_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY");
   return fetch(`${supabaseUrl()}/storage/v1/${path}`, {
     ...opts,
     headers: {

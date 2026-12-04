@@ -23,9 +23,9 @@ cp .env.example .env
 
 | Variable | Required | Exposure | Description |
 |---|---|---|---|
-| `PORTFOLIO_SUPABASE_URL` | Yes | Server only | Supabase Project URL (`https://<id>.supabase.co`) |
-| `PORTFOLIO_SUPABASE_ANON_KEY` | Yes | Server only | Supabase `anon` key (used by `/api/auth` password/refresh grants) |
-| `PORTFOLIO_SERVICE_ROLE_KEY` | Yes | Server only | Supabase `service_role` key; **never** expose in `frontend/` or Git |
+| `PORTFOLIO_SUPABASE_URL` | Yes | Server only | Supabase Project URL (`https://<id>.supabase.co`); also accepts `SUPABASE_URL` |
+| `PORTFOLIO_SUPABASE_ANON_KEY` | Yes | Server only | Supabase `anon` or publishable (`sb_publishable_...`) key; also accepts `SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_ANON_KEY` |
+| `PORTFOLIO_SERVICE_ROLE_KEY` | Yes | Server only | Supabase `service_role` or secret (`sb_secret_...`) key; also accepts `SUPABASE_SECRET_KEY`; **never** expose in `frontend/` or Git |
 | `RATE_LIMIT_SALT` | Recommended | Server only | Random secret string used by `ipHash()` for HMAC/SHA-256 visitor & rate-limit hashing (defaults to `"kalam-portfolio"` if unset) |
 | `TELEGRAM_BOT_TOKEN` | Optional | Server only | Bot token for instant message & website-request alerts |
 | `TELEGRAM_CHAT_ID` | Optional | Server only | Destination Telegram chat ID |

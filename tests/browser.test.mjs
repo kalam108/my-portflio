@@ -75,8 +75,13 @@ class CDPClient {
   }
   connect() {
     return new Promise((resolve, reject) => {
+      const rejectPending = () => {
+        for (const { reject: rej } of this.pending.values()) rej(new Error("CDP connection closed"));
+        this.pending.clear();
+      };
       this.ws.addEventListener("open", resolve);
-      this.ws.addEventListener("error", reject);
+      this.ws.addEventListener("error", (err) => { rejectPending(); reject(err); });
+      this.ws.addEventListener("close", rejectPending);
       this.ws.addEventListener("message", (ev) => {
         const msg = JSON.parse(ev.data);
         if (msg.id && this.pending.has(msg.id)) {
@@ -411,12 +416,14 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
       assert.equal(fallback.coursesCount, 3);
       assert.ok(fallback.aboutLen > 50);
     } finally {
+      noDbServer.closeAllConnections?.();
       noDbServer.close();
     }
 
-    try { await cdp.send("Browser.close"); } catch {}
+    try { await Promise.race([cdp.send("Browser.close"), new Promise((r) => setTimeout(r, 500))]); } catch {}
   } finally {
     if (cdp) cdp.close();
+    server.closeAllConnections?.();
     server.close();
     if (process.platform === "win32") {
       try { execFileSync("taskkill", ["/F", "/PID", String(proc.pid), "/T"], { stdio: "ignore" }); } catch { proc.kill(); }

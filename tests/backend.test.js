@@ -151,7 +151,7 @@ test("Analytics helpers detect device, referrer source, and valid track events",
 
 test("Security scan: frontend contains zero service_role or backend secrets", () => {
   const frontendDir = path.join(ROOT, "frontend");
-  const forbidden = ["PORTFOLIO_SERVICE_ROLE_KEY", "service_role", "TELEGRAM_BOT_TOKEN", "RATE_LIMIT_SALT"];
+  const forbidden = ["PORTFOLIO_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY", "service_role", "sb_secret_", "TELEGRAM_BOT_TOKEN", "RATE_LIMIT_SALT"];
 
   function scan(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -275,7 +275,22 @@ test("API handlers enforce auth/RBAC, rate-limits, and filter unpublished case s
     );
     assert.equal(upRes.statusCode, 400);
     assert.equal(deletedCalled, true);
+
+    // 5. Fallback to SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY / SUPABASE_SECRET_KEY when PORTFOLIO_* is unset
+    const { env, supabaseUrl } = require("../backend/config/supabase");
+    delete process.env.PORTFOLIO_SUPABASE_URL;
+    delete process.env.PORTFOLIO_SUPABASE_ANON_KEY;
+    delete process.env.PORTFOLIO_SERVICE_ROLE_KEY;
+    process.env.SUPABASE_URL = "https://alias.supabase.co/";
+    process.env.SUPABASE_PUBLISHABLE_KEY = "sb_publishable_test";
+    process.env.SUPABASE_SECRET_KEY = "sb_secret_test";
+    assert.equal(supabaseUrl(), "https://alias.supabase.co");
+    assert.equal(env("PORTFOLIO_SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEY"), "sb_publishable_test");
+    assert.equal(env("PORTFOLIO_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY"), "sb_secret_test");
   } finally {
+    delete process.env.SUPABASE_URL;
+    delete process.env.SUPABASE_PUBLISHABLE_KEY;
+    delete process.env.SUPABASE_SECRET_KEY;
     global.fetch = origFetch;
   }
 });
