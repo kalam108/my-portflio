@@ -287,6 +287,11 @@ test("API handlers enforce auth/RBAC, rate-limits, and filter unpublished case s
     assert.equal(supabaseUrl(), "https://alias.supabase.co");
     assert.equal(env("PORTFOLIO_SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEY"), "sb_publishable_test");
     assert.equal(env("PORTFOLIO_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY"), "sb_secret_test");
+
+    // 6. New sb_ keys are not JWTs: only the apikey header, never Authorization: Bearer
+    const { serverKeyHeaders } = require("../backend/config/supabase");
+    assert.deepEqual(serverKeyHeaders("sb_secret_test"), { apikey: "sb_secret_test" });
+    assert.deepEqual(serverKeyHeaders("eyJold.jwt.key"), { apikey: "eyJold.jwt.key", Authorization: "Bearer eyJold.jwt.key" });
   } finally {
     delete process.env.SUPABASE_URL;
     delete process.env.SUPABASE_PUBLISHABLE_KEY;

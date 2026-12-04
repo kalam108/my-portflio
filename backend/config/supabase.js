@@ -19,6 +19,12 @@ function env(...names) {
   );
 }
 
+// New Supabase keys (sb_secret_..., sb_publishable_...) are not JWTs: they must go ONLY in the
+// "apikey" header. Old JWT keys (eyJ...) also go in "Authorization: Bearer".
+function serverKeyHeaders(key) {
+  return key.startsWith("sb_") ? { apikey: key } : { apikey: key, Authorization: `Bearer ${key}` };
+}
+
 function supabaseUrl() {
   return env("PORTFOLIO_SUPABASE_URL", "SUPABASE_URL").replace(/\/+$/, "");
 }
@@ -28,8 +34,7 @@ async function db(path, { method = "GET", body, prefer, headers = {} } = {}) {
   const res = await fetch(`${supabaseUrl()}/rest/v1/${path}`, {
     method,
     headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
+      ...serverKeyHeaders(key),
       "Content-Type": "application/json",
       ...(prefer ? { Prefer: prefer } : {}),
       ...headers
@@ -89,8 +94,7 @@ function storageRequest(path, opts = {}) {
   return fetch(`${supabaseUrl()}/storage/v1/${path}`, {
     ...opts,
     headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
+      ...serverKeyHeaders(key),
       ...(opts.headers || {})
     }
   });
@@ -98,6 +102,7 @@ function storageRequest(path, opts = {}) {
 
 module.exports = {
   env,
+  serverKeyHeaders,
   supabaseUrl,
   db,
   authRequest,
