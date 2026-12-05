@@ -131,6 +131,10 @@ Superadmin CRUD and dashboard summary endpoint (`requireSuperadmin` on every met
 - `gallery` (`GET`, `POST`, `PATCH&id=<uuid>`, `DELETE&id=<uuid>`)
 - `website_requests` (`GET`, `PATCH&id=<uuid>` for `status`, `DELETE&id=<uuid>`; `POST` returns `405`)
 - `messages` (`GET`, `PATCH&id=<uuid>` for `is_read`, `DELETE&id=<uuid>`; `POST` returns `405`)
+- `study_settings` (`GET`, `PATCH`; single row: `{ enabled }` — the 📚 Notes on/off switch)
+- `study_subjects` (`GET`, `POST`, `PATCH&id=<uuid>`, `DELETE&id=<uuid>`)
+- `study_files` (`GET`, `POST`, `PATCH&id=<uuid>`, `DELETE&id=<uuid>` — delete also removes the file from the private bucket)
+- `study_access` (`GET`, `DELETE&id=<uuid>`; approve / reject / revoke / reset-device go through `/api/study`; the code hash is never returned)
 
 URL fields (`photo_url`, `cv_url`, social links, project/course/case-study URLs) accept `https://...`, `http://...`, empty string `""`, or validated relative local images matching `images/<filename>`.
 
@@ -142,6 +146,23 @@ Two-step signed Storage upload with server-side magic-byte verification (Superad
 
 | Query `action` | Body | Response (`200 OK`) | Notes |
 |---|---|---|---|
-| `sign` | `{ bucket, size, type }` | `{ path, uploadUrl }` | Max `5 MB`; `portfolio-images` allows JPG/PNG/WebP; `certificates` allows JPG/PNG/WebP/PDF |
-| `verify` | `{ bucket, path }` | `{ url }` | Downloads uploaded object, verifies magic bytes (`JPEG`, `PNG`, `WEBP`, `%PDF-`) matching extension, deletes spoofed files and returns `400` |
+| `sign` | `{ bucket, size, type }` | `{ path, uploadUrl }` | Max `5 MB` (`study-notes`: `20 MB`); `portfolio-images` allows JPG/PNG/WebP; `certificates` and `study-notes` allow JPG/PNG/WebP/PDF |
+| `verify` | `{ bucket, path }` | `{ url }` (private `study-notes`: `{ path, type }`, no public link) | Downloads uploaded object, verifies magic bytes (`JPEG`, `PNG`, `WEBP`, `%PDF-`) matching extension, deletes spoofed files and returns `400` |
+
+
+---
+
+## 9. `/api/study` — BCA Notes, Final Exam Questions & Lab Reports
+
+| Method / `action` | Who | Body | Response |
+|---|---|---|---|
+| `GET` | Public | — | `{ enabled, semesters: [{ semester, subjects:[{id,name}], files:[{id,subject_id,kind,title,exam_year,file_type}] }] }` (never file paths; `enabled:false` → empty) |
+| `POST ?action=request` | Public | `{ name, contact, college?, semester, note?, website_url, started_at }` | `201 { ok }` · honeypot + 3 per hour per connection · Telegram alert |
+| `POST ?action=unlock` | Public | `{ code, device }` | `{ semester, name, expires_at }` · first device keeps the code |
+| `POST ?action=file` | Public | `{ code, id, device }` | `{ url, seconds: 300 }` signed link, only for the code's semester |
+| `POST ?action=approve` | Superadmin | `{ id, days: 180 \| 30 \| 0 }` | `{ code, expires_at, semester, name, contact }` — the only time the code is shown |
+| `POST ?action=reject\|revoke\|reset-device` | Superadmin | `{ id }` | `{ ok }` |
+| `POST ?action=admin-file` | Superadmin | `{ id }` | `{ url, seconds }` |
+
+Codes look like `KLM-XXXX-XXXX` (no 0/O/1/I/L). Only an HMAC hash is stored. 10 wrong codes from one connection → `429` for 30 minutes. When the switch is off every public action returns `403`.
 

@@ -40,6 +40,14 @@ begin
   if to_regclass('public.visit_events') is not null then
     alter table public.visit_events enable row level security;
   end if;
+  -- BCA study notes (migration 007): backend only, no public rules
+  if to_regclass('public.study_subjects') is not null then
+    alter table public.study_subjects enable row level security;
+    alter table public.study_files enable row level security;
+    alter table public.study_access enable row level security;
+    alter table public.study_attempts enable row level security;
+    alter table public.study_settings enable row level security;
+  end if;
   if to_regprocedure('public.visitor_stats()') is not null then
     revoke execute on function public.visitor_stats() from public, anon, authenticated;
   end if;

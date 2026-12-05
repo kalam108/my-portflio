@@ -47,6 +47,8 @@
       </nav>
 
       <div class="header-actions">
+        <!-- 📚 BCA notes: shows only when switched on in Admin → Study Notes -->
+        <button type="button" class="theme-btn notes-btn" id="notesBtn" aria-label="BCA notes, questions and lab reports" title="BCA Notes" hidden></button>
         <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch to dark mode"></button>
         <button type="button" class="menu-btn" id="menuBtn" aria-label="Open navigation menu" aria-expanded="false"
           aria-controls="mobileDrawer">
@@ -562,6 +564,27 @@
       <span>Contact</span>
     </a>
   </nav>
+
+  <!-- ===== BCA Notes Popup (index.html?notes=3 opens Semester 3) ===== -->
+  <div class="modal notes-modal" id="notesModal" role="dialog" aria-modal="true" aria-labelledby="notesModalTitle"
+    aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h3 id="notesModalTitle">📚 BCA Notes</h3>
+          <p class="notes-sub">Notes, final exam questions and lab reports — semester-wise</p>
+        </div>
+        <button type="button" class="modal-close" aria-label="Close notes">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body" id="notesRoot"></div>
+    </div>
+  </div>
 
   <!-- ===== Case Study Popup (index.html?case=nanotech opens it directly) ===== -->
   <div class="modal case-modal" id="caseModal" role="dialog" aria-modal="true" aria-labelledby="caseModalTitle"

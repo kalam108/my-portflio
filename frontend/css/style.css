@@ -2067,3 +2067,53 @@ header {
 }
 .hero-social a:hover { background: var(--main, #6d28d9); color: #fff; transform: translateY(-2px); }
 .hero-stats[hidden], .hero-social[hidden] { display: none !important; }
+
+/* ---------- 📚 BCA Notes popup ---------- */
+.notes-btn[hidden] { display: none !important; }
+.notes-modal .modal-dialog { max-width: 900px; }
+.notes-modal .modal-body { padding: 18px 22px 26px; }
+.notes-sub { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.notes-loading { color: var(--muted); padding: 24px 0; text-align: center; }
+.notes-tabs { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; margin-bottom: 18px; }
+.notes-tab {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 56px; padding: 6px 4px;
+  border-radius: 14px; border: 1px solid var(--border); background: var(--bg); color: var(--text);
+  font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+}
+.notes-tab small { font-size: 11.5px; font-weight: 500; color: var(--muted); }
+.notes-tab:hover { border-color: var(--main); }
+.notes-tab.on { background: var(--main); border-color: var(--main); color: #fff; box-shadow: 0 6px 16px rgba(109, 40, 217, 0.3); }
+.notes-tab.on small { color: rgba(255, 255, 255, 0.85); }
+.notes-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.notes-head h4 { font-size: 20px; margin: 0; }
+.notes-badge { font-size: 13px; font-weight: 700; padding: 5px 12px; border-radius: 999px; background: var(--orange-bg); color: var(--orange); }
+.notes-badge.open { background: var(--green-bg); color: var(--green); }
+.notes-lockbox { border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px 4px; margin-bottom: 18px; background: var(--main-soft); }
+.notes-switch { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--card); border: 1px solid var(--border-neutral); margin-bottom: 12px; }
+.notes-switch button { min-height: 38px; padding: 0 16px; border-radius: 999px; border: none; background: none; color: var(--text); font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; }
+.notes-switch button.on { background: var(--main); color: #fff; }
+.notes-hint { margin: 0 0 12px; font-size: 14px; color: var(--muted); }
+.notes-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+.notes-form .form-group { margin-bottom: 12px; }
+.notes-form > .btn { margin-bottom: 12px; }
+.notes-code-row { display: flex; gap: 10px; }
+.notes-code-input { text-transform: uppercase; letter-spacing: 2px; font-weight: 700; }
+.notes-msg { margin: 0 0 10px; min-height: 1em; font-size: 14px; color: var(--danger); }
+.notes-msg.ok { color: var(--green); font-weight: 600; padding: 4px 0 10px; }
+.notes-group { margin-bottom: 16px; }
+.notes-group h4 { display: flex; align-items: center; gap: 8px; font-size: 16px; margin: 0 0 8px; }
+.notes-count { font-size: 12px; font-weight: 700; padding: 1px 9px; border-radius: 999px; background: var(--main-soft); color: var(--main); }
+.notes-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.notes-file {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px;
+  background: var(--bg); border: 1px solid var(--border-neutral);
+}
+.notes-type { flex: none; width: 48px; height: 40px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; background: var(--main-soft); color: var(--main); }
+.notes-file-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.notes-file-text b { font-size: 15px; overflow-wrap: anywhere; }
+.notes-file-text small { font-size: 12.5px; color: var(--muted); }
+.notes-lock { flex: none; font-size: 18px; opacity: 0.7; }
+.notes-open { flex: none; }
+.notes-empty { padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--border-neutral); color: var(--muted); font-size: 14px; }
+.notes-foot { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+.notes-link { border: none; background: none; padding: 0; color: var(--main); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }

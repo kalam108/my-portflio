@@ -18,6 +18,7 @@ import {
   WORK_ICONS
 } from "./components/cards.js";
 import { initMobileDrawer, initPWA, initScrollAndNav, initTheme } from "./components/navigation.js";
+import { initNotes } from "./components/notes.js";
 
 const CONTENT = {
   profile: null,
@@ -26,7 +27,8 @@ const CONTENT = {
   courses: [],
   projects: [],
   caseStudies: [],
-  gallery: []
+  gallery: [],
+  studyEnabled: false
 };
 
 const prefersReducedMotion =
@@ -450,6 +452,9 @@ async function init() {
     const sec = document.getElementById(id);
     if (sec) sec.hidden = !items.length;
   });
+
+  // 📚 Notes button: on/off from Admin → Study Notes
+  initNotes(Boolean(CONTENT.studyEnabled));
 
   const openSlug = new URLSearchParams(window.location.search).get("case");
   if (openSlug && loaded) openCaseStudy(openSlug, CONTENT.caseStudies);

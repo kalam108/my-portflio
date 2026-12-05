@@ -2,8 +2,22 @@
 // Kalam Portfolio — Admin Panel
 // =========================================
 
-import { adminApi, getSession, loadSession, loginAdmin, logoutAdmin } from "./auth.js";
+import {
+  adminApi,
+  adoptGoogleLogin,
+  getSession,
+  loadSession,
+  loginAdmin,
+  logoutAdmin,
+  forgotPassword,
+  resendAdminCode,
+  resendResetCode,
+  resetPassword,
+  verifyAdminCode,
+  verifyResetCode
+} from "./auth.js";
 import { escapeHtml as esc, safeAdminLink as safeLink } from "./components/utils.js";
+import { showStudy } from "./admin-study.js";
 
 const $ = (sel, root) => (root || document).querySelector(sel);
 
@@ -213,18 +227,20 @@ const SECTIONS = {
       { k: "published", label: "Show on website", type: "check" }
     ]
   },
+  study: { label: "Study Notes", custom: true },
   website_requests: { label: "Requests", inbox: true },
   messages: { label: "Messages", inbox: true }
 };
 
-const ORDER = ["dashboard", "profile", "skills", "education", "courses", "projects", "case_studies", "gallery", "website_requests", "messages"];
+const ORDER = ["dashboard", "profile", "skills", "education", "courses", "projects", "case_studies", "gallery", "study", "website_requests", "messages"];
 let current = "dashboard";
-const counts = { newRequests: 0, unreadMessages: 0 };
+const counts = { newRequests: 0, unreadMessages: 0, studyPending: 0 };
 let rows = [];
 const listFilter = {};
 let pollTimer;
 
-const countFor = (key) => (key === "website_requests" ? counts.newRequests : key === "messages" ? counts.unreadMessages : 0);
+const countFor = (key) =>
+  key === "website_requests" ? counts.newRequests : key === "messages" ? counts.unreadMessages : key === "study" ? counts.studyPending : 0;
 
 function renderNav() {
   $("#nav").innerHTML = ORDER.map((key) => {
@@ -289,6 +305,7 @@ async function refreshCounts() {
     const c = await api("/api/admin?table=summary");
     counts.newRequests = c.newRequests;
     counts.unreadMessages = c.unreadMessages;
+    counts.studyPending = c.studyPending || 0;
     renderNav();
   } catch {
     // shown elsewhere
@@ -300,6 +317,7 @@ async function showSection(key, opts) {
   loading();
   try {
     if (key === "dashboard") return await showDashboard();
+    if (key === "study") return await showStudy({ api, content, toast, refreshCounts });
     if (cfg.inbox) return await showInbox(key);
     if (cfg.single) return showForm(key, await api("/api/admin?table=" + key), true);
     rows = await api("/api/admin?table=" + key);
@@ -369,6 +387,7 @@ async function showDashboard() {
   const d = await api("/api/admin?table=summary&full=1");
   counts.newRequests = d.newRequests;
   counts.unreadMessages = d.unreadMessages;
+  counts.studyPending = d.studyPending || 0;
   renderNav();
   const c = d.counts || {};
   const v = d.visitors;
@@ -824,6 +843,8 @@ async function showInbox(key) {
 function showLogin(message) {
   $("#appView").hidden = true;
   $("#loginView").hidden = false;
+  ["#codeForm", "#forgotForm", "#resetCodeForm", "#resetForm"].forEach((sel) => ($(sel).hidden = true));
+  $("#loginForm").hidden = false;
   $("#loginError").textContent = message || "";
   clearInterval(pollTimer);
 }
@@ -831,6 +852,15 @@ function showLogin(message) {
 function showApp() {
   $("#loginView").hidden = true;
   $("#appView").hidden = false;
+  // show who is logged in, next to the Log out buttons (left menu + mobile "More")
+  const who = (getSession() && getSession().email) || "";
+  document.querySelectorAll("[data-admin-email]").forEach((el) => {
+    el.textContent = who;
+    el.title = who;
+  });
+  document.querySelectorAll("[data-admin-initial]").forEach((el) => {
+    el.textContent = (who.trim()[0] || "A").toUpperCase();
+  });
   const start = (location.hash || "").slice(1);
   go(SECTIONS[start] ? start : "dashboard");
   if (current !== "dashboard") refreshCounts();
@@ -862,32 +892,363 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeSheets();
 });
 
+// ---------- eye buttons: show / hide a password while typing ----------
+function setEye(btn, input, show) {
+  input.type = show ? "text" : "password";
+  btn.setAttribute("aria-pressed", String(show));
+  btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+  btn.title = show ? "Hide password" : "Show password";
+}
+$("#pwToggle").onclick = () => {
+  const input = $("#loginPassword");
+  setEye($("#pwToggle"), input, input.type === "password");
+  input.focus();
+};
+document.querySelectorAll("[data-eye]").forEach((btn) => {
+  btn.onclick = () => {
+    const input = document.getElementById(btn.dataset.eye);
+    setEye(btn, input, input.type === "password");
+    input.focus();
+  };
+});
+
+// ---------- which login card is showing ----------
+const LOGIN_CARDS = { password: "#loginForm", code: "#codeForm", forgot: "#forgotForm", resetCode: "#resetCodeForm", reset: "#resetForm" };
+let resendTimer;
+
+function showStep(step) {
+  Object.entries(LOGIN_CARDS).forEach(([k, sel]) => ($(sel).hidden = k !== step));
+  clearInterval(resendTimer);
+  setTimeout(() => {
+    if (step === "code") loginOtp.focus();
+    if (step === "resetCode") resetOtp.focus();
+    if (step === "reset") $("#newPassword").focus();
+    if (step === "forgot") $("#forgotEmail").focus();
+  }, 50);
+}
+
+function startResendWait(btn, seconds) {
+  let left = seconds;
+  clearInterval(resendTimer);
+  btn.disabled = true;
+  btn.textContent = `Send again (${left})`;
+  resendTimer = setInterval(() => {
+    left--;
+    if (left <= 0) {
+      clearInterval(resendTimer);
+      btn.disabled = false;
+      btn.textContent = "Send again";
+    } else {
+      btn.textContent = `Send again (${left})`;
+    }
+  }, 1000);
+}
+
+// ---------- 6 code boxes (used by "Check your email" and "New password") ----------
+// typing a digit → next box; Backspace on an empty box → back; paste → fills all 6
+function makeOtp(group, onComplete) {
+  const boxes = () => Array.from(group.querySelectorAll(".otp-box"));
+  const value = () => boxes().map((b) => b.value).join("");
+  const mark = () => boxes().forEach((b) => b.classList.toggle("filled", Boolean(b.value)));
+  function fill(from, digits) {
+    const all = boxes();
+    let i = from;
+    for (const d of digits) {
+      if (i >= all.length) break;
+      all[i].value = d;
+      i++;
+    }
+    mark();
+    all[Math.min(i, all.length - 1)].focus();
+    if (value().length === 6 && onComplete) onComplete();
+  }
+  group.addEventListener("input", (e) => {
+    const box = e.target.closest(".otp-box");
+    if (!box) return;
+    const digits = box.value.replace(/\D/g, "");
+    box.value = "";
+    if (digits) fill(Number(box.dataset.otp), digits);
+    else mark();
+  });
+  group.addEventListener("keydown", (e) => {
+    const box = e.target.closest(".otp-box");
+    if (!box) return;
+    const i = Number(box.dataset.otp);
+    const all = boxes();
+    if (e.key === "Backspace" && !box.value && i > 0) {
+      e.preventDefault();
+      all[i - 1].value = "";
+      all[i - 1].focus();
+      mark();
+    } else if (e.key === "ArrowLeft" && i > 0) {
+      all[i - 1].focus();
+    } else if (e.key === "ArrowRight" && i < all.length - 1) {
+      all[i + 1].focus();
+    }
+  });
+  group.addEventListener("paste", (e) => {
+    const box = e.target.closest(".otp-box");
+    const text = (e.clipboardData || window.clipboardData).getData("text") || "";
+    const digits = text.replace(/\D/g, "");
+    if (!box || !digits) return;
+    e.preventDefault();
+    fill(digits.length >= 6 ? 0 : Number(box.dataset.otp), digits.slice(0, 6));
+  });
+  group.addEventListener("focusin", (e) => {
+    if (e.target.classList.contains("otp-box")) e.target.select();
+  });
+  return {
+    value,
+    clear() {
+      boxes().forEach((b) => (b.value = ""));
+      mark();
+    },
+    focus() {
+      boxes()[0].focus();
+    }
+  };
+}
+
+// ---------- log in: step 1 (password) → step 2 (6-digit email code) ----------
+let loginTicket = "";
+const loginOtp = makeOtp($("#loginOtp"), () => $("#codeForm").requestSubmit());
+
 $("#loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = $("#loginBtn");
   btn.disabled = true;
+  btn.textContent = "Checking…";
   $("#loginError").textContent = "";
   try {
-    await loginAdmin($("#loginEmail").value, $("#loginPassword").value);
+    const r = await loginAdmin($("#loginEmail").value, $("#loginPassword").value);
+    loginTicket = r.ticket;
     $("#loginPassword").value = "";
-    showApp();
+    setEye($("#pwToggle"), $("#loginPassword"), false); // hide the password again for the next login
+    $("#codeSentTo").textContent = r.sentTo || "your email";
+    loginOtp.clear();
+    $("#codeError").textContent = "";
+    showStep("code");
+    startResendWait($("#codeResend"), 60);
   } catch (err) {
     $("#loginError").textContent = err.message;
   }
   btn.disabled = false;
+  btn.textContent = "Log in";
 });
+
+$("#codeForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const code = loginOtp.value();
+  if (code.length < 6) {
+    $("#codeError").textContent = "Type the 6-digit code from your email.";
+    return;
+  }
+  const btn = $("#codeBtn");
+  btn.disabled = true;
+  btn.textContent = "Checking…";
+  $("#codeError").textContent = "";
+  try {
+    await verifyAdminCode(loginTicket, code);
+    loginTicket = "";
+    showStep("password");
+    showApp();
+  } catch (err) {
+    $("#codeError").textContent = err.message;
+    if (err.status === 401 && /log in again/i.test(err.message)) {
+      showStep("password");
+    } else {
+      // wrong code: empty the boxes and start again from the first one
+      loginOtp.clear();
+      loginOtp.focus();
+    }
+  }
+  btn.disabled = false;
+  btn.textContent = "Verify & open Admin";
+});
+
+$("#codeResend").onclick = async () => {
+  $("#codeError").textContent = "";
+  try {
+    await resendAdminCode(loginTicket);
+    startResendWait($("#codeResend"), 60);
+    toast("A new code was sent");
+  } catch (err) {
+    $("#codeError").textContent = err.message;
+  }
+};
+
+$("#codeBack").onclick = () => {
+  loginTicket = "";
+  showStep("password");
+};
+
+// ---------- forgot password: email → 6-digit code → new password + confirm ----------
+let resetTicket = "";
+const resetOtp = makeOtp($("#resetOtp"), () => $("#resetCodeForm").requestSubmit());
+
+const RULES = {
+  len: (p) => p.length >= 8,
+  upper: (p) => /[A-Z]/.test(p),
+  lower: (p) => /[a-z]/.test(p),
+  num: (p) => /[0-9]/.test(p),
+  sym: (p) => /[^A-Za-z0-9]/.test(p)
+};
+
+// tick each rule green while typing; "Save" works only when all are done and both passwords match
+function checkReset() {
+  const p = $("#newPassword").value;
+  const p2 = $("#newPassword2").value;
+  let ok = true;
+  document.querySelectorAll("#pwRules [data-rule]").forEach((li) => {
+    const done = RULES[li.dataset.rule](p);
+    li.classList.toggle("ok", done);
+    ok = ok && done;
+  });
+  const match = p2.length > 0 && p === p2;
+  const m = $("#pwMatch");
+  m.textContent = p2 ? (match ? "✓ Both passwords match" : "Passwords do not match yet") : "";
+  m.className = "pw-match" + (p2 ? (match ? " ok" : " no") : "");
+  $("#resetBtn").disabled = !(ok && match && Boolean(resetTicket));
+}
+["#newPassword", "#newPassword2"].forEach((id) => $(id).addEventListener("input", checkReset));
+
+$("#forgotLink").onclick = () => {
+  $("#forgotEmail").value = $("#loginEmail").value;
+  $("#forgotError").textContent = "";
+  showStep("forgot");
+};
+document.querySelectorAll("[data-back-login]").forEach((b) => {
+  b.onclick = () => {
+    resetTicket = "";
+    showStep("password");
+  };
+});
+
+$("#forgotForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("#forgotBtn");
+  btn.disabled = true;
+  btn.textContent = "Sending…";
+  $("#forgotError").textContent = "";
+  try {
+    const r = await forgotPassword($("#forgotEmail").value);
+    resetTicket = r.ticket;
+    $("#resetSentTo").textContent = r.sentTo || "your email";
+    resetOtp.clear();
+    $("#resetCodeError").textContent = "";
+    showStep("resetCode");
+    startResendWait($("#resetResend"), 60);
+  } catch (err) {
+    $("#forgotError").textContent = err.message;
+  }
+  btn.disabled = false;
+  btn.textContent = "Send code";
+});
+
+// step 2: check the code first; only a right code opens the New password page
+$("#resetCodeForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const code = resetOtp.value();
+  if (code.length < 6) {
+    $("#resetCodeError").textContent = "Type the 6-digit code from your email.";
+    return;
+  }
+  const btn = $("#resetCodeBtn");
+  btn.disabled = true;
+  btn.textContent = "Checking…";
+  $("#resetCodeError").textContent = "";
+  try {
+    const r = await verifyResetCode(resetTicket, code);
+    resetTicket = r.ticket;
+    $("#newPassword").value = "";
+    $("#newPassword2").value = "";
+    $("#resetError").textContent = "";
+    checkReset();
+    showStep("reset");
+  } catch (err) {
+    $("#resetCodeError").textContent = err.message;
+    if (err.status === 401 && /log in again/i.test(err.message)) showStep("forgot");
+    else {
+      resetOtp.clear();
+      resetOtp.focus();
+    }
+  }
+  btn.disabled = false;
+  btn.textContent = "Verify code";
+});
+
+// step 3: new password + confirm → saved, Admin opens
+$("#resetForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  checkReset();
+  if ($("#resetBtn").disabled) return;
+  const btn = $("#resetBtn");
+  btn.disabled = true;
+  btn.textContent = "Saving…";
+  $("#resetError").textContent = "";
+  try {
+    await resetPassword(resetTicket, $("#newPassword").value);
+    resetTicket = "";
+    $("#newPassword").value = "";
+    $("#newPassword2").value = "";
+    showStep("password");
+    showApp();
+    toast("New password saved ✓");
+  } catch (err) {
+    $("#resetError").textContent = err.message;
+    if (err.status === 401) {
+      resetTicket = "";
+      showStep("forgot");
+      $("#forgotError").textContent = err.message;
+    }
+    btn.textContent = "Save new password";
+    checkReset();
+    return;
+  }
+  btn.textContent = "Save new password";
+});
+
+$("#resetResend").onclick = async () => {
+  $("#resetCodeError").textContent = "";
+  try {
+    await resendResetCode(resetTicket);
+    startResendWait($("#resetResend"), 60);
+    toast("A new code was sent");
+  } catch (err) {
+    $("#resetCodeError").textContent = err.message;
+  }
+};
+
 $("#logoutBtn").onclick = () => logout("");
 $("#logoutBtn2").onclick = () => logout("");
 $("#bellBtn").onclick = () => go(counts.newRequests || !counts.unreadMessages ? "website_requests" : "messages");
 
-const existingSession = loadSession();
-if (!existingSession) {
-  showLogin();
+function startWithSavedSession() {
+  const existingSession = loadSession();
+  if (!existingSession) {
+    showLogin();
+  } else {
+    api("/api/auth?action=me", "POST", {})
+      .then(showApp)
+      .catch((err) => {
+        if (err.status !== 401 && err.status !== 403) showLogin(err.message);
+      });
+  }
+}
+
+// back from "Sign in with Google"? (/admin.html#access_token=… or #error=…)
+const backFromGoogle = /(^|[#&])(access_token|error)=/.test(location.hash);
+if (backFromGoogle) {
+  const hash = location.hash;
+  try {
+    history.replaceState(null, "", location.pathname); // never leave tokens in the address bar
+  } catch {
+    // ignore
+  }
+  adoptGoogleLogin(hash)
+    .then((s) => (s ? showApp() : startWithSavedSession()))
+    .catch((err) => showLogin(err.message || "Google sign-in failed."));
 } else {
-  api("/api/auth?action=me", "POST", {})
-    .then(showApp)
-    .catch((err) => {
-      if (err.status !== 401 && err.status !== 403) showLogin(err.message);
-    });
+  startWithSavedSession();
 }
 

@@ -14,17 +14,128 @@
   <!-- ===== Login ===== -->
   <main class="login-wrap" id="loginView" hidden>
     <form class="login-card" id="loginForm" novalidate>
-      <div class="brand">Kalam<span>.</span></div>
-      <h1>Admin</h1>
-      <p class="muted">Log in to change your portfolio.</p>
+      <div class="login-head">
+        <img class="login-logo" src="/icons/icon.svg" width="72" height="72" alt="Kalam logo">
+        <div class="brand">Kalam<span>.</span></div>
+        <h1>Admin</h1>
+        <p class="muted">Log in to change your portfolio.</p>
+      </div>
       <label>Email
         <input type="email" id="loginEmail" autocomplete="username" required>
       </label>
       <label>Password
-        <input type="password" id="loginPassword" autocomplete="current-password" required>
+        <span class="pw-field">
+          <input type="password" id="loginPassword" autocomplete="current-password" required>
+          <button type="button" class="pw-toggle" id="pwToggle" aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg><svg class="eye-off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.7 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a18.5 18.5 0 0 1-2.2 3.1"></path><path d="M6.6 6.6A18.4 18.4 0 0 0 2 12s3.6 7 10 7a10.6 10.6 0 0 0 5.4-1.5"></path><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path><path d="m2 2 20 20"></path></svg></button>
+        </span>
       </label>
+      <button type="button" class="link-btn small forgot-link" id="forgotLink">Forgot password?</button>
       <button type="submit" class="btn btn-block" id="loginBtn">Log in</button>
       <p class="form-error" id="loginError" role="alert"></p>
+      <!-- Sign in with Google (Supabase → Google → back here). Only accounts in the admins table get in. -->
+      <div class="login-or" aria-hidden="true"><span>or</span></div>
+      <a class="btn btn-ghost btn-block btn-google" id="googleBtn" href="/api/auth?action=google"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Sign in with Google</a>
+    </form>
+
+    <!-- step 2: the 6-digit code from the email -->
+    <form class="login-card" id="codeForm" novalidate hidden>
+      <div class="login-head">
+        <span class="code-icon" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg></span>
+        <h1>Check your email</h1>
+        <p class="muted">We sent a 6-digit code to <b id="codeSentTo"></b>. It works for 10 minutes.</p>
+      </div>
+      <div class="otp-field">
+        <span class="otp-label" id="otpLabel">6-digit code</span>
+        <!-- 6 boxes, one digit each; pasting the whole code fills all of them -->
+        <div class="otp-group" id="loginOtp" role="group" aria-labelledby="otpLabel">
+          <input type="text" class="otp-box" data-otp="0" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 1 of 6" autocomplete="one-time-code">
+          <input type="text" class="otp-box" data-otp="1" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 2 of 6" autocomplete="off">
+          <input type="text" class="otp-box" data-otp="2" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 3 of 6" autocomplete="off">
+          <input type="text" class="otp-box" data-otp="3" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 4 of 6" autocomplete="off">
+          <input type="text" class="otp-box" data-otp="4" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 5 of 6" autocomplete="off">
+          <input type="text" class="otp-box" data-otp="5" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 6 of 6" autocomplete="off">
+        </div>
+      </div>
+      <button type="submit" class="btn btn-block" id="codeBtn">Verify &amp; open Admin</button>
+      <p class="form-error" id="codeError" role="alert"></p>
+      <div class="code-actions">
+        <button type="button" class="link-btn" id="codeBack">← Use another account</button>
+        <button type="button" class="link-btn" id="codeResend" disabled>Send again (60)</button>
+      </div>
+      <p class="login-note">Not in Inbox? Check Spam.</p>
+    </form>
+
+    <!-- forgot password: step 1 (email) -->
+    <form class="login-card" id="forgotForm" novalidate hidden>
+      <div class="login-head">
+        <span class="code-icon" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg></span>
+        <h1>Forgot password?</h1>
+        <p class="muted">Type your admin email. We send a 6-digit code to make a new password.</p>
+      </div>
+      <label>Email
+        <input type="email" id="forgotEmail" autocomplete="username" required>
+      </label>
+      <button type="submit" class="btn btn-block" id="forgotBtn">Send code</button>
+      <p class="form-error" id="forgotError" role="alert"></p>
+      <button type="button" class="link-btn center" data-back-login>← Back to log in</button>
+    </form>
+
+    <!-- forgot password: step 2 (the 6-digit code from the email) -->
+    <form class="login-card" id="resetCodeForm" novalidate hidden>
+      <div class="login-head">
+        <span class="code-icon" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg></span>
+        <h1>Check your email</h1>
+        <p class="muted">Code sent to <b id="resetSentTo"></b>. It works for 10 minutes.</p>
+      </div>
+      <div class="otp-field">
+        <span class="otp-label" id="resetOtpLabel">6-digit code</span>
+        <div class="otp-group" id="resetOtp" role="group" aria-labelledby="resetOtpLabel">
+          <input type="text" class="otp-box" data-otp="0" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 1 of 6" autocomplete="one-time-code">
+          <input type="text" class="otp-box" data-otp="1" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 2 of 6" autocomplete="off">
+          <input type="text" class="otp-box" data-otp="2" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 3 of 6" autocomplete="off">
+          <input type="text" class="otp-box" data-otp="3" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 4 of 6" autocomplete="off">
+          <input type="text" class="otp-box" data-otp="4" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 5 of 6" autocomplete="off">
+          <input type="text" class="otp-box" data-otp="5" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 6 of 6" autocomplete="off">
+        </div>
+      </div>
+      <button type="submit" class="btn btn-block" id="resetCodeBtn">Verify code</button>
+      <p class="form-error" id="resetCodeError" role="alert"></p>
+      <div class="code-actions">
+        <button type="button" class="link-btn" data-back-login>← Back to log in</button>
+        <button type="button" class="link-btn" id="resetResend" disabled>Send again (60)</button>
+      </div>
+    </form>
+
+    <!-- forgot password: step 3 (code was right → new password + confirm) -->
+    <form class="login-card" id="resetForm" novalidate hidden>
+      <div class="login-head">
+        <span class="code-icon ok" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span>
+        <h1>New password</h1>
+        <p class="muted">Code verified ✓ Now make a new password.</p>
+      </div>
+      <label>New password
+        <span class="pw-field">
+          <input type="password" id="newPassword" autocomplete="new-password" required>
+          <button type="button" class="pw-toggle" data-eye="newPassword" aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg><svg class="eye-off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.7 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a18.5 18.5 0 0 1-2.2 3.1"></path><path d="M6.6 6.6A18.4 18.4 0 0 0 2 12s3.6 7 10 7a10.6 10.6 0 0 0 5.4-1.5"></path><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path><path d="m2 2 20 20"></path></svg></button>
+        </span>
+      </label>
+      <label>Confirm new password
+        <span class="pw-field">
+          <input type="password" id="newPassword2" autocomplete="new-password" required>
+          <button type="button" class="pw-toggle" data-eye="newPassword2" aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg><svg class="eye-off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.7 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a18.5 18.5 0 0 1-2.2 3.1"></path><path d="M6.6 6.6A18.4 18.4 0 0 0 2 12s3.6 7 10 7a10.6 10.6 0 0 0 5.4-1.5"></path><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path><path d="m2 2 20 20"></path></svg></button>
+        </span>
+        <small class="pw-match" id="pwMatch"></small>
+      </label>
+      <ul class="pw-rules" id="pwRules" aria-live="polite">
+        <li data-rule="len">8 or more characters</li>
+        <li data-rule="upper">A capital letter (A–Z)</li>
+        <li data-rule="lower">A small letter (a–z)</li>
+        <li data-rule="num">A number (0–9)</li>
+        <li data-rule="sym">A symbol (@ # ! …)</li>
+      </ul>
+      <button type="submit" class="btn btn-block" id="resetBtn" disabled>Save new password</button>
+      <p class="form-error" id="resetError" role="alert"></p>
+      <button type="button" class="link-btn center" data-back-login>← Back to log in</button>
     </form>
   </main>
 
@@ -33,6 +144,14 @@
     <aside class="sidebar">
       <div class="brand">Kalam<span>.</span> <small>Admin</small></div>
       <nav class="nav" id="nav" aria-label="Sections"></nav>
+      <!-- logged-in admin + Log out, always at the bottom of the left menu -->
+      <div class="side-foot">
+        <div class="side-user">
+          <span class="side-avatar" data-admin-initial aria-hidden="true">A</span>
+          <span class="side-user-text"><strong>Super admin</strong><small data-admin-email></small></span>
+        </div>
+        <button type="button" class="side-logout" id="logoutBtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><path d="m16 17 5-5-5-5"></path><path d="M21 12H9"></path></svg>Log out</button>
+      </div>
     </aside>
 
     <div class="main">
@@ -49,7 +168,6 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
             <span class="badge-dot" id="bellCount" hidden>0</span>
           </button>
-          <button type="button" class="btn btn-ghost btn-sm desktop-only" id="logoutBtn">Log out</button>
         </div>
       </header>
       <section class="content" id="content" aria-live="polite"></section>
@@ -74,9 +192,13 @@
     <div class="sheet" id="moreSheet" role="dialog" aria-modal="true" aria-label="All sections" hidden>
       <div class="sheet-handle" aria-hidden="true"></div>
       <h2>All sections</h2>
+      <div class="sheet-user">
+        <span class="side-avatar" data-admin-initial aria-hidden="true">A</span>
+        <span class="side-user-text"><strong>Super admin</strong><small data-admin-email></small></span>
+      </div>
       <div class="sheet-list" id="moreList"></div>
       <a class="btn btn-ghost btn-block" href="/index.html" target="_blank" rel="noopener">Open website</a>
-      <button type="button" class="btn btn-danger btn-block" id="logoutBtn2">Log out</button>
+      <button type="button" class="btn btn-danger btn-block btn-logout" id="logoutBtn2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><path d="m16 17 5-5-5-5"></path><path d="M21 12H9"></path></svg>Log out</button>
     </div>
   </div>
 

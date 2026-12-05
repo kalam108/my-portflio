@@ -57,7 +57,7 @@ test("All manifest.json, sw.js, and HTML referenced routes resolve to existing f
   }
 
   const swText = fs.readFileSync(path.join(ROOT, "frontend/sw.js"), "utf8");
-  assert.ok(swText.includes('CACHE_VERSION = "v18"'), "Expected CACHE_VERSION to be v18 in sw.js");
+  assert.ok(swText.includes('CACHE_VERSION = "v24"'), "Expected CACHE_VERSION to be v24 in sw.js");
   const appShellMatch = swText.match(/APP_SHELL\s*=\s*\[([\s\S]*?)\]/);
   assert.ok(appShellMatch, "APP_SHELL array missing in sw.js");
   const routes = [...appShellMatch[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);

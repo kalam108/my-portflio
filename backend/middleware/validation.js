@@ -38,6 +38,15 @@ const uuid = (v) => {
   return v;
 };
 
+// a file inside the private "study-notes" bucket: 2026/12/<uuid>.pdf
+function studyPath(v) {
+  const s = T(v);
+  if (!/^\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp|pdf)$/.test(s)) {
+    throw httpError(400, "Bad file path.");
+  }
+  return s;
+}
+
 const ADMIN_TABLES = {
   profile: {
     single: true,
@@ -150,6 +159,39 @@ const ADMIN_TABLES = {
     fields: { is_read: bool },
     noCreate: true,
     order: "created_at.desc"
+  },
+  // ---------- BCA study notes (semester-wise) ----------
+  study_subjects: {
+    fields: { semester: int(1, 8), name: text(100), sort: int(0, 9999), published: bool },
+    required: ["semester", "name"],
+    order: "semester.asc,sort.asc,created_at.asc"
+  },
+  study_files: {
+    fields: {
+      semester: int(1, 8),
+      subject_id: (v) => (v ? uuid(v) : null),
+      kind: oneOf("notes", "questions", "lab"),
+      title: text(150),
+      exam_year: text(20),
+      file_path: studyPath,
+      file_type: oneOf("pdf", "jpg", "png", "webp"),
+      sort: int(0, 9999),
+      published: bool
+    },
+    required: ["semester", "title", "file_path"],
+    order: "semester.asc,kind.asc,sort.asc,created_at.asc"
+  },
+  study_settings: {
+    single: true,
+    fields: { enabled: bool }
+  },
+  study_access: {
+    // approve / reject / revoke go through /api/study (they make or clear the code)
+    fields: {},
+    noCreate: true,
+    order: "created_at.desc",
+    select:
+      "id,name,college,contact,semester,note,status,code_last4,expires_at,approved_at,last_used_at,use_count,device_at,created_at"
   }
 };
 
@@ -191,6 +233,26 @@ function validateMessageInput(b) {
   return row;
 }
 
+// "Request access" form for one semester of BCA notes
+function validateStudyRequest(b) {
+  checkSpam(b);
+  const row = {
+    name: str(b.name, 100),
+    college: str(b.college, 150),
+    contact: str(b.contact, 150),
+    semester: Number(b.semester),
+    note: str(b.note, 500)
+  };
+  if (row.name.length < 2) throw httpError(400, "Please enter your name.");
+  const isPhone = /^[0-9+\-\s()]{7,20}$/.test(row.contact);
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.contact);
+  if (!isPhone && !isEmail) throw httpError(400, "Please enter your WhatsApp number or email.");
+  if (!Number.isInteger(row.semester) || row.semester < 1 || row.semester > 8) {
+    throw httpError(400, "Please choose a semester (1 to 8).");
+  }
+  return row;
+}
+
 function validateRequestInput(b) {
   checkSpam(b);
   const row = {
@@ -221,8 +283,15 @@ function validateRequestInput(b) {
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const BUCKETS = {
   "portfolio-images": ["jpeg", "png", "webp"],
-  certificates: ["jpeg", "png", "webp", "pdf"]
+  certificates: ["jpeg", "png", "webp", "pdf"],
+  "study-notes": ["jpeg", "png", "webp", "pdf"]
 };
+// study notes are often long PDFs: 20 MB; everything else 5 MB
+const BUCKET_MAX = { "study-notes": 20 * 1024 * 1024 };
+const PRIVATE_BUCKETS = ["study-notes"];
+function maxBytesFor(bucket) {
+  return BUCKET_MAX[bucket] || MAX_UPLOAD_BYTES;
+}
 const EXT = { jpeg: "jpg", png: "png", webp: "webp", pdf: "pdf" };
 const MIME_MAP = {
   "image/jpeg": "jpeg",
@@ -270,7 +339,10 @@ module.exports = {
   checkSpam,
   validateMessageInput,
   validateRequestInput,
+  validateStudyRequest,
   checkBucket,
+  maxBytesFor,
+  PRIVATE_BUCKETS,
   sniffFileBytes,
   validateTrackEvents
 };

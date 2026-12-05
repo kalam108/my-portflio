@@ -300,3 +300,250 @@ test("API handlers enforce auth/RBAC, rate-limits, and filter unpublished case s
   }
 });
 
+
+test("Study notes: code format, one semester only, one device only, wrong-code limit, admin-only approve", async () => {
+  process.env.PORTFOLIO_SUPABASE_URL = "https://mock.supabase.co";
+  process.env.PORTFOLIO_SERVICE_ROLE_KEY = "service-role-key";
+  process.env.RATE_LIMIT_SALT = "test-salt";
+  const study = require("../backend/services/study.service");
+  const { validateStudyRequest } = require("../backend/middleware/validation");
+
+  // codes: KLM-XXXX-XXXX, no confusing letters, typed loosely is fine
+  const code = study.makeCode();
+  assert.match(code, /^KLM-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
+  assert.equal(study.normalizeCode(" klm " + code.slice(4).toLowerCase()), code);
+  assert.equal(study.normalizeCode("KLM-0000-1111"), "");
+  assert.equal(study.normalizeCode("hello"), "");
+  assert.notEqual(study.hashCode(code), code);
+
+  // request form
+  assert.throws(() => validateStudyRequest({ name: "Ram", contact: "x", semester: 1, started_at: Date.now() - 5000 }), /WhatsApp number or email/);
+  assert.throws(() => validateStudyRequest({ name: "Ram", contact: "9800000000", semester: 9, started_at: Date.now() - 5000 }), /semester/);
+  assert.equal(validateStudyRequest({ name: "Ram", contact: "9800000000", semester: "3", started_at: Date.now() - 5000 }).semester, 3);
+
+  // a tiny fake Supabase that remembers one approved code for Semester 3
+  const access = { id: "11111111-1111-4111-8111-111111111111", name: "Ram", semester: 3, status: "approved", code_hash: study.hashCode(code), expires_at: null, use_count: 0, device_hash: "" };
+  const files = {
+    "33333333-3333-4333-8333-333333333333": { semester: 3, file_path: "2026/12/33333333-3333-4333-8333-333333333333.pdf", published: true },
+    "55555555-5555-4555-8555-555555555555": { semester: 5, file_path: "2026/12/55555555-5555-4555-8555-555555555555.pdf", published: true }
+  };
+  const attempts = [];
+  let catalogUrl = "";
+  let notesOn = false;
+  const origFetch = global.fetch;
+  global.fetch = async (url, opts = {}) => {
+    const u = decodeURIComponent(String(url));
+    const m = opts.method || "GET";
+    const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
+    if (u.includes("/rest/v1/study_attempts")) {
+      if (m === "POST") { attempts.push(1); return new Response(null, { status: 201 }); }
+      return json(attempts.map((_, i) => ({ id: i })));
+    }
+    if (u.includes("/rest/v1/study_access")) {
+      if (m === "GET") return json(u.includes("code_hash=eq." + access.code_hash) ? [access] : []);
+      const body = JSON.parse(opts.body);
+      if (u.includes("device_hash=eq.")) {
+        if (access.device_hash) return json([]);
+        Object.assign(access, body);
+        return json([access]);
+      }
+      Object.assign(access, body);
+      return json([access]);
+    }
+    if (u.includes("/rest/v1/study_files")) {
+      if (u.includes("id=eq.")) {
+        const id = u.match(/id=eq\.([0-9a-f-]{36})/)[1];
+        return json(files[id] ? [files[id]] : []);
+      }
+      catalogUrl = u;
+      return json([{ id: "f1", semester: 3, kind: "notes", title: "Unit 1", subject_id: null, exam_year: "", file_type: "pdf" }]);
+    }
+    if (u.includes("/rest/v1/study_subjects")) return json([{ id: "s1", semester: 3, name: "DSA" }]);
+    if (u.includes("/rest/v1/study_settings")) return json([{ enabled: notesOn }]);
+    if (u.includes("/storage/v1/object/sign/study-notes/")) return json({ signedURL: "/object/sign/study-notes/x.pdf?token=t" });
+    return json([]);
+  };
+  try {
+    const ip = "ip-test";
+    const phoneA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const phoneB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+    // switched off in Admin → nothing listed, codes do not open anything
+    assert.deepEqual(await study.getCatalog(), { enabled: false, semesters: [] });
+    await assert.rejects(study.unlock(code, phoneA, ip), /closed right now/);
+    notesOn = true;
+
+    // the website list never contains file paths
+    const cat = await study.getCatalog();
+    assert.equal(cat.semesters.length, 8);
+    assert.ok(!catalogUrl.includes("file_path"));
+    assert.equal(cat.semesters[2].files[0].file_path, undefined);
+
+    // first device unlocks Semester 3 and keeps the code
+    const opened = await study.unlock(code, phoneA, ip);
+    assert.equal(opened.semester, 3);
+    assert.ok(access.device_hash);
+
+    // a Semester 3 file opens (5-minute signed link), a Semester 5 file does not
+    const link = await study.fileLink(code, "33333333-3333-4333-8333-333333333333", phoneA, ip);
+    assert.match(link.url, /^https:\/\/mock\.supabase\.co\/storage\/v1\/object\/sign\/study-notes\//);
+    await assert.rejects(study.fileLink(code, "55555555-5555-4555-8555-555555555555", phoneA, ip), /only Semester 3/);
+
+    // the same code on another phone is refused
+    await assert.rejects(study.unlock(code, phoneB, ip), /another phone or computer/);
+
+    // admin resets the device → the new phone can take it
+    await study.resetDevice(access.id);
+    assert.equal((await study.unlock(code, phoneB, ip)).semester, 3);
+    await assert.rejects(study.unlock(code, phoneA, ip), /another phone or computer/);
+
+    // revoked code stops working at once
+    await study.revoke(access.id);
+    await assert.rejects(study.unlock(code, phoneB, ip), /not right|turned off/);
+
+    // 10 wrong codes → wait 30 minutes
+    while (attempts.length < 10) attempts.push(1);
+    await assert.rejects(study.unlock("KLM-2222-3333", phoneA, ip), /Too many wrong codes/);
+
+    // approve / reset / admin file links need a superadmin login
+    const studyHandler = require("../backend/api/study");
+    for (const action of ["approve", "reset-device", "revoke", "admin-file"]) {
+      const r = makeRes();
+      await studyHandler(makeReq({ method: "POST", url: "/api/study?action=" + action, body: { id: access.id, days: 30 } }), r);
+      assert.equal(r.statusCode, 401, action);
+    }
+  } finally {
+    global.fetch = origFetch;
+  }
+});
+
+test("Admin login needs password AND the 6-digit email code; Google sign-in goes through Supabase", async () => {
+  process.env.PORTFOLIO_SUPABASE_URL = "https://mock.supabase.co";
+  process.env.PORTFOLIO_SUPABASE_ANON_KEY = "anon-key";
+  process.env.PORTFOLIO_SERVICE_ROLE_KEY = "service-role-key";
+  const auth = require("../backend/services/auth.service");
+  const authHandler = require("../backend/api/auth");
+  const calls = [];
+  const origFetch = global.fetch;
+  global.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    calls.push(u);
+    const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
+    if (u.includes("/auth/v1/token?grant_type=password")) {
+      const b = JSON.parse(opts.body);
+      return b.password === "right-pass" ? json({ access_token: "pw-token", refresh_token: "r", expires_in: 3600, user: { email: b.email } }) : json({ error_description: "Invalid login credentials" }, 400);
+    }
+    if (u.includes("/auth/v1/user")) return json({ id: "u1", email: "kalam@example.com" });
+    if (u.includes("/rest/v1/admins")) return json([{ role: "superadmin" }]);
+    if (u.includes("/auth/v1/logout")) return new Response(null, { status: 204 });
+    if (u.includes("/auth/v1/otp")) return json({});
+    if (u.includes("/auth/v1/verify")) {
+      const b = JSON.parse(opts.body);
+      return b.token === "123456" ? json({ access_token: "real-token", refresh_token: "real-r", expires_in: 3600, user: { email: b.email } }) : json({ msg: "Token has expired or is invalid" }, 403);
+    }
+    return json([]);
+  };
+  try {
+    // wrong password → no code is sent
+    await assert.rejects(auth.login("kalam@example.com", "wrong", { headers: {} }), /Wrong email or password/);
+    assert.ok(!calls.some((c) => c.includes("/auth/v1/otp")));
+
+    // right password → NO session yet, only a ticket; the code is emailed
+    const step1 = await auth.login("Kalam@Example.com", "right-pass", { headers: {} });
+    assert.equal(step1.step, "code");
+    assert.equal(step1.access_token, undefined);
+    assert.ok(step1.ticket);
+    assert.equal(step1.sentTo, "ka•am@example.com");
+    assert.ok(calls.some((c) => c.includes("/auth/v1/otp")));
+    assert.ok(calls.some((c) => c.includes("/auth/v1/logout?scope=local")), "password session is closed");
+
+    // wrong code / changed ticket → refused
+    await assert.rejects(auth.verifyCode(step1.ticket, "999999", { headers: {} }), /wrong or too old/);
+    const [payload, sig] = step1.ticket.split(".");
+    const forged = Buffer.from(JSON.stringify({ e: "someone@else.com", x: Date.now() + 60000, n: "x" })).toString("base64url") + "." + sig;
+    await assert.rejects(auth.verifyCode(forged, "123456", { headers: {} }), /log in again/);
+    await assert.rejects(auth.verifyCode(payload + ".bad", "123456", { headers: {} }), /log in again/);
+
+    // right code → the real session
+    const session = await auth.verifyCode(step1.ticket, "123 456", { headers: {} });
+    assert.equal(session.access_token, "real-token");
+
+    // GET /api/auth?action=google → redirect to Supabase's Google sign-in, back to /admin.html
+    const res = makeRes();
+    await authHandler(makeReq({ method: "GET", url: "/api/auth?action=google", headers: { host: "kalam.com.np" } }), res);
+    assert.equal(res.statusCode, 302);
+    assert.equal(
+      res.getHeader("Location"),
+      "https://mock.supabase.co/auth/v1/authorize?provider=google&redirect_to=" + encodeURIComponent("https://kalam.com.np/admin.html")
+    );
+  } finally {
+    global.fetch = origFetch;
+  }
+});
+
+test("Forgot password: code from email is required, new password must follow the rules", async () => {
+  process.env.PORTFOLIO_SUPABASE_URL = "https://mock.supabase.co";
+  process.env.PORTFOLIO_SUPABASE_ANON_KEY = "anon-key";
+  process.env.PORTFOLIO_SERVICE_ROLE_KEY = "service-role-key";
+  const auth = require("../backend/services/auth.service");
+  let savedPassword = "";
+  const origFetch = global.fetch;
+  global.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
+    if (u.includes("/auth/v1/otp")) return json({});
+    if (u.includes("/auth/v1/verify")) {
+      const b = JSON.parse(opts.body);
+      return b.token === "246810" ? json({ access_token: "reset-token", refresh_token: "r", expires_in: 3600, user: { email: b.email } }) : json({ msg: "Token has expired or is invalid" }, 403);
+    }
+    if (u.includes("/auth/v1/user") && opts.method === "PUT") {
+      savedPassword = JSON.parse(opts.body).password;
+      return json({ id: "u1" });
+    }
+    if (u.includes("/auth/v1/user")) return json({ id: "u1", email: "kalam@example.com" });
+    if (u.includes("/rest/v1/admins")) return json([{ role: "superadmin" }]);
+    return json([]);
+  };
+  try {
+    // same answer for any email (nobody can test which emails are admins)
+    const start = await auth.forgotStart("Kalam@Example.com");
+    assert.equal(start.step, "reset");
+    assert.ok(start.ticket);
+
+    // rules for the new password
+    assert.throws(() => auth.checkNewPassword("short"), /8 or more/);
+    assert.throws(() => auth.checkNewPassword("alllowercase1!"), /capital/);
+    assert.throws(() => auth.checkNewPassword("NoNumber!!"), /number/);
+    assert.throws(() => auth.checkNewPassword("NoSymbol123"), /symbol/);
+    assert.equal(auth.checkNewPassword("Kalam@2026"), "Kalam@2026");
+
+    // no code / wrong code → the New password page never opens, password NOT changed
+    await assert.rejects(auth.forgotVerify(start.ticket, "", { headers: {} }), /6-digit code/);
+    await assert.rejects(auth.forgotVerify(start.ticket, "111111", { headers: {} }), /wrong or too old/);
+    assert.equal(savedPassword, "");
+
+    // a login ticket cannot be used to reset, and a reset ticket cannot be used to log in
+    await assert.rejects(auth.verifyCode(start.ticket, "246810", { headers: {} }), /log in again/);
+
+    // without a verified code the password cannot be set (old ticket, made-up ticket)
+    await assert.rejects(auth.resetPassword(start.ticket, "Kalam@2026"), /Forgot password/);
+    await assert.rejects(auth.resetPassword("np.AAAA", "Kalam@2026"), /Forgot password/);
+    assert.equal(savedPassword, "");
+
+    // right code → New password page (no session yet); the ticket does not show the token
+    const step2 = await auth.forgotVerify(start.ticket, "246810", { headers: {} });
+    assert.equal(step2.step, "newpw");
+    assert.equal(step2.access_token, undefined);
+    assert.ok(!step2.ticket.includes("reset-token"));
+
+    // weak password → refused; good password → saved and logged in
+    await assert.rejects(auth.resetPassword(step2.ticket, "weak"), /8 or more/);
+    assert.equal(savedPassword, "");
+    const session = await auth.resetPassword(step2.ticket, "Kalam@2026");
+    assert.equal(savedPassword, "Kalam@2026");
+    assert.equal(session.access_token, "reset-token");
+  } finally {
+    global.fetch = origFetch;
+  }
+});
+

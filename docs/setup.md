@@ -27,6 +27,7 @@ cp .env.example .env
 | `PORTFOLIO_SUPABASE_ANON_KEY` | Yes | Server only | Supabase `anon` or publishable (`sb_publishable_...`) key; also accepts `SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_ANON_KEY` |
 | `PORTFOLIO_SERVICE_ROLE_KEY` | Yes | Server only | Supabase `service_role` or secret (`sb_secret_...`) key; also accepts `SUPABASE_SECRET_KEY`; **never** expose in `frontend/` or Git |
 | `RATE_LIMIT_SALT` | Recommended | Server only | Random secret string used by `ipHash()` for HMAC/SHA-256 visitor & rate-limit hashing (defaults to `"kalam-portfolio"` if unset) |
+| `STUDY_CODE_SECRET` | Optional | Server only | Secret used to hash BCA-notes access codes (falls back to `RATE_LIMIT_SALT`). Changing it turns off every code already sent |
 | `TELEGRAM_BOT_TOKEN` | Optional | Server only | Bot token for instant message & website-request alerts |
 | `TELEGRAM_CHAT_ID` | Optional | Server only | Destination Telegram chat ID |
 
@@ -42,8 +43,9 @@ cp .env.example .env
    4. `database/migrations/004_profile_hobbies.sql`
    5. `database/migrations/005_other_skills_and_experience.sql`
    6. `database/migrations/006_visitor_activity_tracking.sql`
-   7. `database/policies/rls_policies.sql`
-   8. `database/seeds/initial_content.sql` (seed content; sets initial profile photo to `images/kalam.jpg`)
+   7. `database/migrations/007_study_notes.sql` (BCA notes, questions & lab reports; private `study-notes` bucket)
+   8. `database/policies/rls_policies.sql`
+   9. `database/seeds/initial_content.sql` (seed content; sets initial profile photo to `images/kalam.jpg`)
 3. Open **Authentication → Users → Add user** and create your admin login account.
 4. Open **Authentication → Sign In / Providers** and disable **Allow new users to sign up**.
 5. Grant superadmin access in **SQL Editor** (replace `YOUR-LOGIN-EMAIL`):
@@ -57,6 +59,14 @@ cp .env.example .env
    ```
 
 See [database.md](database.md) for table, storage bucket, and RLS details.
+
+### BCA Study Notes (after migration 007)
+
+1. Admin → **Study Notes** → **Subjects**: add the subjects of each semester.
+2. **Files**: choose a semester, type (Notes / Final Exam Questions / Lab Reports), subject, title, then upload a PDF or photo (up to 20 MB). Files go to the **private** `study-notes` bucket.
+3. Switch **“Notes button on the website”** ON. The 📚 button appears next to dark mode.
+4. A visitor asks for one semester → Telegram message + Admin badge. **Approve** → choose 6 months / 30 days / no end date → a code like `KLM-7H3Q-M2XA` is shown **once** with Copy / WhatsApp buttons.
+5. The code opens only that semester, on the first phone or computer that uses it. **Reset device** lets it move to a new phone; **Turn off code** stops it at once.
 
 ---
 
@@ -107,5 +117,5 @@ npm test
 3. Add the environment variables from Section 2 under **Settings → Environment Variables** (Production & Preview).
 4. Trigger a redeploy so functions pick up the variables.
 
-> **PWA Cache Refresh:** Whenever you update cached static files in `frontend/`, bump `CACHE_VERSION` inside `frontend/sw.js` (currently `"v18"`).
+> **PWA Cache Refresh:** Whenever you update cached static files in `frontend/`, bump `CACHE_VERSION` inside `frontend/sw.js` (currently `"v24"`).
 

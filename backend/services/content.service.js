@@ -2,7 +2,7 @@
 // Content, Forms & Admin CRUD Service
 // =========================================
 
-const { db } = require("../config/supabase");
+const { db, storageRequest } = require("../config/supabase");
 const { checkRateLimit } = require("../middleware/rate-limit");
 const {
   ADMIN_TABLES,
@@ -14,7 +14,7 @@ const { httpError, notifyTelegram } = require("../utils/helpers");
 const ORDER = "order=sort.asc,created_at.asc";
 
 async function getPublicContent() {
-  const [profile, skills, education, courses, projects, caseStudies, gallery] = await Promise.all([
+  const [profile, skills, education, courses, projects, caseStudies, gallery, study] = await Promise.all([
     db(
       "profile?select=name,roles,intro,about,photo_url,course_label,location,interest,languages,email,phone,whatsapp,github_url,linkedin_url,facebook_url,youtube_url,cv_url,tools,hobbies,other_skills,experience,practicals_count&published=is.true&id=eq.1"
     ),
@@ -23,7 +23,9 @@ async function getPublicContent() {
     db(`courses?select=id,title,provider,source,status,progress,note,certificate_url,youtube_url&published=is.true&${ORDER}`),
     db(`projects?select=id,title,description,category,icon,color,image_url,tech,link_url,link_label,featured,case_study_slug&published=is.true&${ORDER}`),
     db(`case_studies?select=slug,title,tag,lead,client,site_type,built_with,live_url,cover_url,problem,features,challenges,before_url,after_url,result&published=is.true&${ORDER}`),
-    db(`gallery?select=id,image_url,caption&published=is.true&${ORDER}`)
+    db(`gallery?select=id,image_url,caption&published=is.true&${ORDER}`),
+    // Notes button on/off (empty until migration 007 is run → button stays hidden)
+    db("study_settings?select=enabled&id=eq.1").catch(() => [])
   ]);
 
   const published = new Set(caseStudies.map((c) => c.slug));
@@ -38,18 +40,21 @@ async function getPublicContent() {
     courses,
     projects,
     caseStudies,
-    gallery
+    gallery,
+    studyEnabled: Boolean(study[0] && study[0].enabled)
   };
 }
 
 async function getAdminSummary(full) {
-  const [reqs, msgs] = await Promise.all([
+  const [reqs, msgs, study] = await Promise.all([
     db("website_requests?select=id&status=eq.new&limit=100"),
-    db("messages?select=id&is_read=is.false&limit=100")
+    db("messages?select=id&is_read=is.false&limit=100"),
+    // empty until migration 007 is run
+    db("study_access?select=id&status=eq.pending&limit=100").catch(() => [])
   ]);
 
   if (!full) {
-    return { newRequests: reqs.length, unreadMessages: msgs.length };
+    return { newRequests: reqs.length, unreadMessages: msgs.length, studyPending: study.length };
   }
 
   const [profile, courses, projects, gallery, cases, latest, visitors, activity] = await Promise.all([
@@ -64,6 +69,9 @@ async function getAdminSummary(full) {
   ]);
 
   const todo = [];
+  if (study.length) {
+    todo.push({ text: `${study.length} notes request${study.length === 1 ? "" : "s"} waiting for your approval`, go: "study" });
+  }
   const p = profile[0] || {};
   if (!p.photo_url) todo.push({ text: "Add your profile photo", go: "profile" });
   if (!p.cv_url) {
@@ -87,6 +95,7 @@ async function getAdminSummary(full) {
   return {
     newRequests: reqs.length,
     unreadMessages: msgs.length,
+    studyPending: study.length,
     counts: {
       courses: courses.length,
       inProgress: courses.filter((c) => c.status === "in_progress").length,
@@ -114,7 +123,7 @@ async function listAdminTable(table) {
     return rows[0] || {};
   }
   const order = cfg.order || "sort.asc,created_at.asc";
-  return db(`${table}?select=*&order=${order}`);
+  return db(`${table}?select=${cfg.select || "*"}&order=${order}`);
 }
 
 async function createAdminRow(table, rawBody) {
@@ -150,7 +159,16 @@ async function updateAdminRow(table, id, rawBody) {
 async function deleteAdminRow(table, id) {
   const cfg = getTableConfig(table);
   if (cfg.single) throw httpError(405, "Method not allowed");
+  // a study file: also remove the PDF / photo from the private bucket
+  let filePath = "";
+  if (table === "study_files") {
+    const found = await db(`study_files?select=file_path&id=eq.${uuid(id)}`);
+    filePath = (found[0] && found[0].file_path) || "";
+  }
   await db(`${table}?id=eq.${uuid(id)}`, { method: "DELETE" });
+  if (filePath) {
+    await storageRequest(`object/study-notes/${filePath}`, { method: "DELETE" }).catch(() => {});
+  }
   return { ok: true };
 }
 
