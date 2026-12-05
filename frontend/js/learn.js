@@ -282,10 +282,11 @@ function publicHeaderHtml() {
     '<a class="brand-row" href="/learn.html?view=catalog"><img class="brand-avatar" src="/images/kalam.jpg" alt="Kalam"><span class="brand-name">Kalam<span>.</span> <small>Learn</small></span></a>' +
     '<div class="pub-actions">' +
     `<button type="button" class="icon-btn" data-theme-toggle aria-label="Toggle theme">${svg(isDark() ? ICONS.sun : ICONS.moon, 18)}</button>` +
-    '<a class="btn btn-ghost btn-sm" href="/index.html">Website</a>' +
+    '<a class="btn btn-ghost btn-sm pub-web-btn" href="/index.html" aria-label="Website">' +
+    `${svg('<path d="M14 4h6v6"></path><path d="M10 14 20 4"></path><path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5"></path>', 17)}<span class="hide-xs">Website</span></a>` +
     (state.session
-      ? '<button type="button" class="btn btn-sm" data-go="overview">Dashboard</button>'
-      : '<button type="button" class="btn btn-sm" data-go="login">Log in / Sign up</button>') +
+      ? '<button type="button" class="btn btn-sm pub-login-btn" data-go="overview">Dashboard</button>'
+      : '<button type="button" class="btn btn-sm pub-login-btn" data-go="login">Log in<span class="hide-xs"> / Sign up</span></button>') +
     "</div></div></header>"
   );
 }

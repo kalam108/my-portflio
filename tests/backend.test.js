@@ -662,6 +662,8 @@ test("Student Portal: YouTube parser, lesson access, student blocked on admin, d
       }
       const cidM = u.match(/course_id=eq\.([0-9a-f-]{36})/);
       if (cidM) return json(enrollments.filter((e) => e.course_id === cidM[1]));
+      const semM = u.match(/semester=eq\.(\d+)/);
+      if (semM) return json(enrollments.filter((e) => e.item_type === "semester" && e.semester === Number(semM[1])));
       return json(enrollments);
     }
     if (u.includes("/rest/v1/lesson_progress")) return json([]);
@@ -712,11 +714,22 @@ test("Student Portal: YouTube parser, lesson access, student blocked on admin, d
     await learnHandler(makeReq({ method: "GET", url: `/api/learn?action=lesson&lesson_id=${paidLessonId}`, headers: { authorization: "Bearer student-jwt", "x-device": dev1 } }), expRes);
     assert.equal(expRes.statusCode, 403);
 
-    // 6. Enroll rules: free course → approved at once; paid course without payment_path → 400
+    // 6. Enroll rules: free course → approved at once; paid course without payment_path → 400; status 'off' cannot reopen
     enrollments = [];
     const freeRes = await learn.enroll({ id: studentId, email: "ram@example.com", full_name: "Ram Tharu" }, { course_id: freeCourseId });
     assert.equal(freeRes.autoApproved, true);
     assert.equal(freeRes.enrollment.status, "approved");
+
+    enrollments[0].status = "off";
+    await assert.rejects(
+      learn.enroll({ id: studentId, email: "ram@example.com", full_name: "Ram Tharu" }, { course_id: freeCourseId }),
+      (e) => e.status === 403 && /Kalam turned this off/.test(e.message)
+    );
+    enrollments.push({ id: "enr-sem", student_id: studentId, item_type: "semester", course_id: null, semester: 3, status: "off" });
+    await assert.rejects(
+      learn.enroll({ id: studentId, email: "ram@example.com", full_name: "Ram Tharu" }, { semester: 3 }),
+      (e) => e.status === 403 && /Kalam turned this off/.test(e.message)
+    );
 
     await assert.rejects(
       learn.enroll({ id: studentId, email: "ram@example.com", full_name: "Ram Tharu" }, { course_id: paidCourseId }),

@@ -104,7 +104,7 @@ async function rateLimitPortal(req, action) {
     15,
     "Too many attempts from your connection. Please wait 15 minutes and try again."
   );
-  await db("portal_attempts", { method: "POST", body: { action, ip_hash: h }, prefer: "return=minimal" }).catch(() => {});
+  await db("portal_attempts", { method: "POST", body: { action, ip_hash: h }, prefer: "return=minimal" }).catch(() => { });
 }
 
 async function ensureStudent(user, meta = {}) {
@@ -115,7 +115,7 @@ async function ensureStudent(user, meta = {}) {
       method: "PATCH",
       body: { last_seen_at: new Date().toISOString() },
       prefer: "return=minimal"
-    }).catch(() => {});
+    }).catch(() => { });
     return existing[0];
   }
   const email = String(user.email || "").trim().toLowerCase();
@@ -157,7 +157,7 @@ async function claimDevice(studentId, deviceRaw, req, maxDevices = 2) {
       method: "PATCH",
       body: { last_seen_at: now, ...(ua ? { user_agent: ua } : {}) },
       prefer: "return=minimal"
-    }).catch(() => {});
+    }).catch(() => { });
     return match;
   }
   if (list.length >= maxDevices) {
@@ -203,8 +203,8 @@ async function requireStudent(req) {
   }
 
   const now = new Date().toISOString();
-  db(`students?id=eq.${encodeURIComponent(user.id)}`, { method: "PATCH", body: { last_seen_at: now }, prefer: "return=minimal" }).catch(() => {});
-  db(`student_devices?id=eq.${devices[0].id}`, { method: "PATCH", body: { last_seen_at: now }, prefer: "return=minimal" }).catch(() => {});
+  db(`students?id=eq.${encodeURIComponent(user.id)}`, { method: "PATCH", body: { last_seen_at: now }, prefer: "return=minimal" }).catch(() => { });
+  db(`student_devices?id=eq.${devices[0].id}`, { method: "PATCH", body: { last_seen_at: now }, prefer: "return=minimal" }).catch(() => { });
   return { user, student, deviceHash, deviceId: devices[0].id, token };
 }
 
@@ -322,9 +322,9 @@ async function logout(req) {
     const user = await fetchAuthUser(token).catch(() => null);
     if (user && user.id && device && /^[a-z0-9-]{16,64}$/i.test(String(device))) {
       const dh = hashDevice(device);
-      await db(`student_devices?student_id=eq.${encodeURIComponent(user.id)}&device_hash=eq.${dh}`, { method: "DELETE" }).catch(() => {});
+      await db(`student_devices?student_id=eq.${encodeURIComponent(user.id)}&device_hash=eq.${dh}`, { method: "DELETE" }).catch(() => { });
     }
-    await authRequest("logout?scope=local", {}, token).catch(() => {});
+    await authRequest("logout?scope=local", {}, token).catch(() => { });
   }
   return { ok: true };
 }
@@ -570,8 +570,13 @@ async function enroll(student, b) {
     const existing = await db(
       `enrollments?select=*&student_id=eq.${encodeURIComponent(student.id)}&item_type=eq.course&course_id=eq.${courseId}&limit=1`
     );
-    if (existing && existing[0] && isActiveEnrollment(existing[0])) {
-      return { ok: true, enrollment: existing[0], autoApproved: true };
+    if (existing && existing[0]) {
+      if (existing[0].status === "off") {
+        throw httpError(403, "Kalam turned this off for your account. Contact Kalam.");
+      }
+      if (isActiveEnrollment(existing[0])) {
+        return { ok: true, enrollment: existing[0], autoApproved: true };
+      }
     }
 
     const filter = `student_id=eq.${encodeURIComponent(student.id)}&item_type=eq.course&course_id=eq.${courseId}`;
@@ -597,7 +602,7 @@ async function enroll(student, b) {
         method: "POST",
         body: { student_id: student.id, text: `Course unlocked: ${course.title}` },
         prefer: "return=minimal"
-      }).catch(() => {});
+      }).catch(() => { });
       return { ok: true, enrollment, autoApproved: true };
     }
 
@@ -633,8 +638,13 @@ async function enroll(student, b) {
     }
     const filter = `student_id=eq.${encodeURIComponent(student.id)}&item_type=eq.semester&semester=eq.${sem}`;
     const existing = await db(`enrollments?select=*&${filter}&limit=1`);
-    if (existing && existing[0] && isActiveEnrollment(existing[0])) {
-      return { ok: true, enrollment: existing[0], autoApproved: true };
+    if (existing && existing[0]) {
+      if (existing[0].status === "off") {
+        throw httpError(403, "Kalam turned this off for your account. Contact Kalam.");
+      }
+      if (isActiveEnrollment(existing[0])) {
+        return { ok: true, enrollment: existing[0], autoApproved: true };
+      }
     }
     const fields = {
       student_id: student.id,
@@ -889,7 +899,7 @@ async function adminPortal(action, q, b) {
       method: "POST",
       body: { student_id: row.student_id, text: `✓ Approved: ${label} is now open on your account.` },
       prefer: "return=minimal"
-    }).catch(() => {});
+    }).catch(() => { });
     return row;
   }
 
@@ -917,7 +927,7 @@ async function adminPortal(action, q, b) {
       method: "POST",
       body: { student_id: row.student_id, text: msg },
       prefer: "return=minimal"
-    }).catch(() => {});
+    }).catch(() => { });
     return row;
   }
 
@@ -1038,7 +1048,7 @@ async function adminPortal(action, q, b) {
     const files = await db(`course_lessons?select=file_path&course_id=eq.${id}&file_path=neq.`).catch(() => []);
     await db(`learn_courses?id=eq.${id}`, { method: "DELETE" });
     for (const f of files || []) {
-      if (f.file_path) await storageRequest(`object/course-files/${f.file_path}`, { method: "DELETE" }).catch(() => {});
+      if (f.file_path) await storageRequest(`object/course-files/${f.file_path}`, { method: "DELETE" }).catch(() => { });
     }
     return { ok: true };
   }
@@ -1064,7 +1074,7 @@ async function adminPortal(action, q, b) {
     const files = await db(`course_lessons?select=file_path&chapter_id=eq.${id}&file_path=neq.`).catch(() => []);
     await db(`course_chapters?id=eq.${id}`, { method: "DELETE" });
     for (const f of files || []) {
-      if (f.file_path) await storageRequest(`object/course-files/${f.file_path}`, { method: "DELETE" }).catch(() => {});
+      if (f.file_path) await storageRequest(`object/course-files/${f.file_path}`, { method: "DELETE" }).catch(() => { });
     }
     return { ok: true };
   }
@@ -1107,7 +1117,7 @@ async function adminPortal(action, q, b) {
     const found = await db(`course_lessons?select=file_path&id=eq.${id}`).catch(() => []);
     await db(`course_lessons?id=eq.${id}`, { method: "DELETE" });
     const fp = found && found[0] && found[0].file_path;
-    if (fp) await storageRequest(`object/course-files/${fp}`, { method: "DELETE" }).catch(() => {});
+    if (fp) await storageRequest(`object/course-files/${fp}`, { method: "DELETE" }).catch(() => { });
     return { ok: true };
   }
 
