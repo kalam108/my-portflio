@@ -28,7 +28,8 @@ const CONTENT = {
   projects: [],
   caseStudies: [],
   gallery: [],
-  studyEnabled: false
+  studyEnabled: false,
+  learnEnabled: false
 };
 
 const prefersReducedMotion =
@@ -455,6 +456,10 @@ async function init() {
 
   // 📚 Notes button: on/off from Admin → Study Notes
   initNotes(Boolean(CONTENT.studyEnabled));
+
+  // 🎓 Portal button: on/off from Admin → Students
+  const portalBtn = document.getElementById("portalBtn");
+  if (portalBtn) portalBtn.hidden = !CONTENT.learnEnabled;
 
   const openSlug = new URLSearchParams(window.location.search).get("case");
   if (openSlug && loaded) openCaseStudy(openSlug, CONTENT.caseStudies);

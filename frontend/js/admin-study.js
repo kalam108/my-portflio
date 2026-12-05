@@ -1,7 +1,7 @@
 // =========================================
 // Admin → Study Notes
-// On/off switch, files per semester (Notes / Final Exam Questions / Lab Reports),
-// subjects, and access requests (approve → code for ONE semester, ONE device).
+// On/off switch, files per semester (Notes / Final Exam Questions / Lab Reports) & subjects.
+// (Student access requests moved to Admin → Students.)
 // =========================================
 
 import { escapeHtml as esc } from "./components/utils.js";
@@ -11,40 +11,10 @@ const KINDS = [
   ["questions", "📝 Final Exam Questions"],
   ["lab", "🧪 Lab Reports"]
 ];
-const EXPIRY = [
-  [180, "6 months"],
-  [30, "30 days"],
-  [0, "No end date"]
-];
 const MAX_STUDY_BYTES = 20 * 1024 * 1024;
 const TYPES = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
-const view = { tab: "requests", sem: 1, reqFilter: "pending" };
-let lastCode = null; // shown once right after approving
-
-function fmtDate(iso) {
-  if (!iso) return "";
-  try {
-    return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  } catch {
-    return iso.slice(0, 10);
-  }
-}
-
-function waLink(contact, text) {
-  const digits = String(contact || "").replace(/\D/g, "");
-  if (digits.length < 7) return "";
-  const num = digits.length === 10 ? "977" + digits : digits;
-  return `https://wa.me/${num}?text=${encodeURIComponent(text)}`;
-}
-
-function codeMessage(r, code) {
-  const site = window.location.origin;
-  return (
-    `Hi ${r.name}, your code for BCA Semester ${r.semester} notes, questions and lab reports:\n\n${code}\n\n` +
-    `Open ${site}/?notes=${r.semester} → "I have a code".\nThe code works on one phone or computer only.`
-  );
-}
+const view = { tab: "files", sem: 1 };
 
 async function uploadStudyFile(api, file) {
   const type = TYPES[file.type];
@@ -63,16 +33,16 @@ function switchCard(on) {
     `<div class="card study-switch${on ? " on" : ""}">` +
     `<div><b>📚 Notes button on the website</b><p class="muted">${
       on
-        ? "ON — visitors see the 📚 button next to dark mode and can ask for access."
-        : "OFF — the button is hidden and no code opens anything. Upload files first, then switch it on."
+        ? "ON — visitors see the 📚 button next to dark mode and browse titles."
+        : "OFF — the 📚 popup button is hidden on the homepage."
     }</p></div>` +
     `<label class="toggle"><input type="checkbox" id="studyOn"${on ? " checked" : ""}><span aria-hidden="true"></span><span class="sr-only">Show Notes on website</span></label></div>`
   );
 }
 
-function tabsHtml(pending) {
+function tabsHtml() {
   const t = (k, label) => `<button type="button" class="pill${view.tab === k ? " on" : ""}" data-stab="${k}">${label}</button>`;
-  return `<div class="pill-row">${t("requests", "Requests" + (pending ? " " + pending : ""))}${t("files", "Files")}${t("subjects", "Subjects")}</div>`;
+  return `<div class="pill-row">${t("files", "Files")}${t("subjects", "Subjects")}</div>`;
 }
 
 function semPills() {
@@ -233,17 +203,15 @@ export async function showStudy(ctx) {
     content().innerHTML = `<div class="card"><p class="form-error">${esc(err.message)}</p><p class="muted">Run <b>database/migrations/007_study_notes.sql</b> in Supabase → SQL Editor first.</p></div>`;
     return;
   }
-  const [access, files, subjects] = await Promise.all([
-    view.tab === "requests" ? api("/api/admin?table=study_access") : Promise.resolve([]),
+  const [files, subjects] = await Promise.all([
     view.tab === "files" ? api("/api/admin?table=study_files") : Promise.resolve([]),
-    view.tab !== "requests" ? api("/api/admin?table=study_subjects") : Promise.resolve([])
+    api("/api/admin?table=study_subjects")
   ]);
-  const pendingList = view.tab === "requests" ? access.filter((r) => r.status === "pending").length : 0;
 
   content().innerHTML =
     switchCard(Boolean(settings && settings.enabled)) +
-    tabsHtml(pendingList) +
-    (view.tab === "requests" ? requestsHtml(access) : view.tab === "files" ? filesHtml(files, subjects) : subjectsHtml(subjects));
+    tabsHtml() +
+    (view.tab === "files" ? filesHtml(files, subjects) : subjectsHtml(subjects));
 
   const again = () => showStudy(ctx);
 
@@ -268,56 +236,6 @@ export async function showStudy(ctx) {
       }
       if (el("[data-ssem]")) {
         view.sem = Number(el("[data-ssem]").dataset.ssem);
-        return again();
-      }
-      if (el("[data-rfilter]")) {
-        view.reqFilter = el("[data-rfilter]").dataset.rfilter;
-        return again();
-      }
-      if (el("[data-hidecode]")) {
-        lastCode = null;
-        return again();
-      }
-      if (el("[data-copy]")) {
-        try {
-          await navigator.clipboard.writeText(lastCode.code);
-          toast("Code copied");
-        } catch {
-          toast("Select the code and copy it", true);
-        }
-        return;
-      }
-      const ap = el("[data-approve]");
-      if (ap) {
-        const id = ap.dataset.approve;
-        const sel = content().querySelector(`[data-expiry="${id}"]`);
-        ap.disabled = true;
-        const r = await api("/api/study?action=approve", "POST", { id, days: Number(sel ? sel.value : 180) });
-        lastCode = r;
-        view.reqFilter = "approved";
-        toast("Approved — send the code now");
-        await refreshCounts();
-        return again();
-      }
-      const rj = el("[data-reject]");
-      if (rj) {
-        await api("/api/study?action=reject", "POST", { id: rj.dataset.reject });
-        toast("Rejected");
-        await refreshCounts();
-        return again();
-      }
-      const rv = el("[data-revoke]");
-      if (rv) {
-        if (!confirm("Turn off this code? It stops working at once.")) return;
-        await api("/api/study?action=revoke", "POST", { id: rv.dataset.revoke });
-        toast("Code turned off");
-        return again();
-      }
-      const rs = el("[data-reset]");
-      if (rs) {
-        if (!confirm("Let this code be used on a new phone or computer? The old device stops working.")) return;
-        await api("/api/study?action=reset-device", "POST", { id: rs.dataset.reset });
-        toast("Device reset — the next device that uses the code keeps it");
         return again();
       }
       const pv = el("[data-preview]");

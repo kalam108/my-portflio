@@ -192,6 +192,16 @@ const ADMIN_TABLES = {
     order: "created_at.desc",
     select:
       "id,name,college,contact,semester,note,status,code_last4,expires_at,approved_at,last_used_at,use_count,device_at,created_at"
+  },
+  // ---------- Student Portal settings ----------
+  learn_settings: {
+    single: true,
+    fields: {
+      enabled: bool,
+      payment_qr_url: url,
+      payment_note: text(500),
+      max_devices: int(1, 10)
+    }
   }
 };
 
@@ -284,11 +294,13 @@ const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const BUCKETS = {
   "portfolio-images": ["jpeg", "png", "webp"],
   certificates: ["jpeg", "png", "webp", "pdf"],
-  "study-notes": ["jpeg", "png", "webp", "pdf"]
+  "study-notes": ["jpeg", "png", "webp", "pdf"],
+  "course-files": ["jpeg", "png", "webp", "pdf"],
+  payments: ["jpeg", "png", "webp"]
 };
-// study notes are often long PDFs: 20 MB; everything else 5 MB
-const BUCKET_MAX = { "study-notes": 20 * 1024 * 1024 };
-const PRIVATE_BUCKETS = ["study-notes"];
+// study notes and course PDFs: 20 MB; everything else 5 MB
+const BUCKET_MAX = { "study-notes": 20 * 1024 * 1024, "course-files": 20 * 1024 * 1024 };
+const PRIVATE_BUCKETS = ["study-notes", "course-files", "payments"];
 function maxBytesFor(bucket) {
   return BUCKET_MAX[bucket] || MAX_UPLOAD_BYTES;
 }

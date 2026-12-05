@@ -547,3 +547,189 @@ test("Forgot password: code from email is required, new password must follow the
   }
 });
 
+test("Student Portal: YouTube parser, lesson access, student blocked on admin, device limit & logout-devices, enroll rules, migration 008 idempotency", async () => {
+  process.env.PORTFOLIO_SUPABASE_URL = "https://mock.supabase.co";
+  process.env.PORTFOLIO_SUPABASE_ANON_KEY = "anon-key";
+  process.env.PORTFOLIO_SERVICE_ROLE_KEY = "service-role-key";
+  process.env.RATE_LIMIT_SALT = "test-salt";
+
+  const fs = require("fs");
+  const path = require("path");
+  const learn = require("../backend/services/learn.service");
+  const learnHandler = require("../backend/api/learn");
+  const adminHandler = require("../backend/api/admin");
+
+  // 1. YouTube link parser (4 link styles → same 11-char ID; bad links → error)
+  assert.equal(learn.parseYoutubeId("https://youtu.be/dQw4w9WgXcQ"), "dQw4w9WgXcQ");
+  assert.equal(learn.parseYoutubeId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30"), "dQw4w9WgXcQ");
+  assert.equal(learn.parseYoutubeId("https://www.youtube.com/embed/dQw4w9WgXcQ"), "dQw4w9WgXcQ");
+  assert.equal(learn.parseYoutubeId("https://www.youtube.com/shorts/dQw4w9WgXcQ"), "dQw4w9WgXcQ");
+  assert.throws(() => learn.parseYoutubeId("https://evil.example/watch?v=dQw4w9WgXcQ"), /YouTube/);
+  assert.throws(() => learn.parseYoutubeId("not-a-url"), /YouTube/);
+
+  // 2. Migration 008 idempotency checks (safe to run twice without error)
+  const sql008 = fs.readFileSync(path.join(__dirname, "../database/migrations/008_student_portal.sql"), "utf8");
+  for (const tbl of [
+    "students", "learn_courses", "course_chapters", "course_lessons",
+    "enrollments", "lesson_progress", "student_devices", "learn_settings", "student_notifications", "portal_attempts"
+  ]) {
+    assert.ok(sql008.includes(`create table if not exists public.${tbl}`), `Missing if not exists for ${tbl}`);
+    assert.ok(sql008.includes(`alter table public.${tbl} enable row level security`), `Missing RLS for ${tbl}`);
+  }
+  assert.ok(sql008.includes("on conflict (id) do update"), "Buckets upsert must be idempotent");
+  assert.ok(!sql008.includes("create table if not exists public.courses "), "Must use learn_courses to avoid colliding with 001 public.courses");
+
+  // Mock Supabase for student auth, devices, enrollments, and lessons
+  const studentId = "22222222-2222-4222-8222-222222222222";
+  const freeCourseId = "aaaaaaaa-0000-4000-8000-000000000001";
+  const paidCourseId = "aaaaaaaa-0000-4000-8000-000000000002";
+  const previewLessonId = "bbbbbbbb-0000-4000-8000-000000000001";
+  const paidLessonId = "bbbbbbbb-0000-4000-8000-000000000002";
+
+  const courses = {
+    [freeCourseId]: { id: freeCourseId, slug: "free-c", title: "Free Course", price: 0, access_days: 180, published: true },
+    [paidCourseId]: { id: paidCourseId, slug: "paid-c", title: "Paid Course", price: 999, access_days: 180, published: true }
+  };
+  const lessons = {
+    [previewLessonId]: { id: previewLessonId, course_id: paidCourseId, chapter_id: null, title: "Intro", kind: "video", youtube_id: "dQw4w9WgXcQ", file_path: "", duration_sec: 120, free_preview: true },
+    [paidLessonId]: { id: paidLessonId, course_id: paidCourseId, chapter_id: null, title: "Full Lesson", kind: "video", youtube_id: "ERCMXc8x7mc", file_path: "", duration_sec: 600, free_preview: false }
+  };
+
+  let enrollments = [];
+  let devices = [];
+  const dev1 = "device-one-1111111111111111";
+  const dev2 = "device-two-2222222222222222";
+  const dev3 = "device-three-33333333333333";
+
+  const origFetch = global.fetch;
+  global.fetch = async (url, opts = {}) => {
+    const u = decodeURIComponent(String(url));
+    const m = opts.method || "GET";
+    const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
+
+    if (u.includes("/auth/v1/token?grant_type=password")) {
+      return json({ access_token: "student-jwt", refresh_token: "st-ref", expires_in: 3600, user: { id: studentId, email: "ram@example.com", user_metadata: { full_name: "Ram Tharu" } } });
+    }
+    if (u.includes("/auth/v1/user")) {
+      const auth = opts.headers && (opts.headers.Authorization || opts.headers.authorization);
+      if (auth === "Bearer student-jwt") return json({ id: studentId, email: "ram@example.com" });
+      return json({ error: "unauthorized" }, 401);
+    }
+    if (u.includes("/rest/v1/admins")) return json([]); // NOT an admin!
+    if (u.includes("/rest/v1/learn_settings")) return json([{ enabled: true, max_devices: 2, payment_qr_url: "", payment_note: "Pay" }]);
+    if (u.includes("/rest/v1/students")) {
+      if (m === "GET") return json([{ id: studentId, email: "ram@example.com", full_name: "Ram Tharu", phone: "", college: "", student_code: "ST-7K2M", blocked: false }]);
+      return json([{ id: studentId }]);
+    }
+    if (u.includes("/rest/v1/student_devices")) {
+      if (m === "DELETE") {
+        devices = [];
+        return json([]);
+      }
+      if (m === "POST") {
+        const b = JSON.parse(opts.body);
+        const row = { id: "dev-" + (devices.length + 1), ...b };
+        devices.push(row);
+        return json([row], 201);
+      }
+      if (u.includes("device_hash=eq.")) {
+        const dh = u.match(/device_hash=eq\.([a-f0-9]+)/)[1];
+        return json(devices.filter((d) => d.device_hash === dh));
+      }
+      return json(devices);
+    }
+    if (u.includes("/rest/v1/learn_courses")) {
+      const idM = u.match(/id=eq\.([0-9a-f-]{36})/);
+      if (idM) return json(courses[idM[1]] ? [courses[idM[1]]] : []);
+      return json(Object.values(courses));
+    }
+    if (u.includes("/rest/v1/course_lessons")) {
+      const idM = u.match(/id=eq\.([0-9a-f-]{36})/);
+      if (idM) return json(lessons[idM[1]] ? [lessons[idM[1]]] : []);
+      return json(Object.values(lessons));
+    }
+    if (u.includes("/rest/v1/enrollments")) {
+      if (m === "POST") {
+        const b = JSON.parse(opts.body);
+        const row = { id: "44444444-4444-4444-8444-44444444444" + (enrollments.length + 1), ...b };
+        enrollments.push(row);
+        return json([row], 201);
+      }
+      if (m === "PATCH") {
+        const b = JSON.parse(opts.body);
+        Object.assign(enrollments[0], b);
+        return json([enrollments[0]]);
+      }
+      const cidM = u.match(/course_id=eq\.([0-9a-f-]{36})/);
+      if (cidM) return json(enrollments.filter((e) => e.course_id === cidM[1]));
+      return json(enrollments);
+    }
+    if (u.includes("/rest/v1/lesson_progress")) return json([]);
+    if (u.includes("/rest/v1/portal_attempts")) return json([]);
+    if (u.includes("/rest/v1/student_notifications")) return json([]);
+    return json([]);
+  };
+
+  try {
+    // 3. Device limit: 1 & 2 succeed; 3rd device refused
+    await learn.login({ email: "ram@example.com", password: "pw", device: dev1 }, { headers: {} });
+    await learn.login({ email: "ram@example.com", password: "pw", device: dev2 }, { headers: {} });
+    await assert.rejects(
+      learn.login({ email: "ram@example.com", password: "pw", device: dev3 }, { headers: {} }),
+      /logged in on 2 devices/
+    );
+
+    // 4. Student token on an admin endpoint → 403
+    const admRes = makeRes();
+    await adminHandler(makeReq({ method: "GET", url: "/api/admin?portal=requests", headers: { authorization: "Bearer student-jwt" } }), admRes);
+    assert.equal(admRes.statusCode, 403);
+
+    // 5. Lesson authorization via /api/learn:
+    // 5a) no login → 401
+    const noLoginRes = makeRes();
+    await learnHandler(makeReq({ method: "GET", url: `/api/learn?action=lesson&lesson_id=${previewLessonId}` }), noLoginRes);
+    assert.equal(noLoginRes.statusCode, 401);
+
+    // 5b) logged in, not enrolled: paid lesson → 403; free_preview → 200
+    const lockedRes = makeRes();
+    await learnHandler(makeReq({ method: "GET", url: `/api/learn?action=lesson&lesson_id=${paidLessonId}`, headers: { authorization: "Bearer student-jwt", "x-device": dev1 } }), lockedRes);
+    assert.equal(lockedRes.statusCode, 403);
+
+    const prevRes = makeRes();
+    await learnHandler(makeReq({ method: "GET", url: `/api/learn?action=lesson&lesson_id=${previewLessonId}`, headers: { authorization: "Bearer student-jwt", "x-device": dev1 } }), prevRes);
+    assert.equal(prevRes.statusCode, 200);
+    assert.equal(prevRes.json().youtube_id, "dQw4w9WgXcQ");
+
+    // 5c) approved → 200; expired → 403
+    enrollments.push({ id: "enr-1", student_id: studentId, item_type: "course", course_id: paidCourseId, status: "approved", expires_at: new Date(Date.now() + 86400000).toISOString() });
+    const okRes = makeRes();
+    await learnHandler(makeReq({ method: "GET", url: `/api/learn?action=lesson&lesson_id=${paidLessonId}`, headers: { authorization: "Bearer student-jwt", "x-device": dev1 } }), okRes);
+    assert.equal(okRes.statusCode, 200);
+    assert.equal(okRes.json().youtube_id, "ERCMXc8x7mc");
+
+    enrollments[0].expires_at = new Date(Date.now() - 60000).toISOString();
+    const expRes = makeRes();
+    await learnHandler(makeReq({ method: "GET", url: `/api/learn?action=lesson&lesson_id=${paidLessonId}`, headers: { authorization: "Bearer student-jwt", "x-device": dev1 } }), expRes);
+    assert.equal(expRes.statusCode, 403);
+
+    // 6. Enroll rules: free course → approved at once; paid course without payment_path → 400
+    enrollments = [];
+    const freeRes = await learn.enroll({ id: studentId, email: "ram@example.com", full_name: "Ram Tharu" }, { course_id: freeCourseId });
+    assert.equal(freeRes.autoApproved, true);
+    assert.equal(freeRes.enrollment.status, "approved");
+
+    await assert.rejects(
+      learn.enroll({ id: studentId, email: "ram@example.com", full_name: "Ram Tharu" }, { course_id: paidCourseId }),
+      /payment screenshot/
+    );
+
+    // 7. After admin logout-devices, old device gets 401
+    await learn.adminPortal("logout-devices", {}, { id: studentId });
+    const afterOutRes = makeRes();
+    await learnHandler(makeReq({ method: "GET", url: `/api/learn?action=lesson&lesson_id=${previewLessonId}`, headers: { authorization: "Bearer student-jwt", "x-device": dev1 } }), afterOutRes);
+    assert.equal(afterOutRes.statusCode, 401);
+  } finally {
+    global.fetch = origFetch;
+  }
+});
+

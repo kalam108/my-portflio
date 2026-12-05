@@ -169,6 +169,11 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
           res.setHeader("Content-Type", "application/json; charset=utf-8");
           res.end(JSON.stringify({ ok: true }));
         });
+      },
+      learn: (_req, res) => {
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(JSON.stringify({ enabled: true, courses: [], semesters: [{ semester: 1, subjects_count: 0, files_count: 0 }] }));
       }
     }
   });
@@ -312,11 +317,16 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
     assert.equal(interactions.contactOk, true, "Unexpected contact status: " + interactions.contactText);
     assert.equal(messagePayloads.length, 1);
 
-    // 2. Admin page check
+    // 2. Admin page & Student Portal page checks
     await cdp.send("Page.navigate", { url: `${baseUrl}/admin.html` });
     await waitForLoad(cdp);
     const adminVisible = await cdp.evalExpr("!document.getElementById('loginView').hidden && document.documentElement.scrollWidth <= window.innerWidth");
     assert.equal(adminVisible, true);
+
+    await cdp.send("Page.navigate", { url: `${baseUrl}/learn.html` });
+    await waitForLoad(cdp);
+    const learnDesktopOk = await cdp.evalExpr("document.body.textContent.includes('Learn with Kalam') && document.documentElement.scrollWidth <= window.innerWidth");
+    assert.equal(learnDesktopOk, true);
 
     // 3. Legacy redirect check
     await cdp.send("Page.navigate", { url: `${baseUrl}/case-study-nanotech.html` });
@@ -356,6 +366,25 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
     assert.equal(mobile.photoH, "230px");
     assert.equal(mobile.darkActive, true);
     assert.equal(mobile.darkOverflow, false);
+
+    // Verify /learn.html on mobile 390px + dark mode
+    await cdp.send("Page.navigate", { url: `${baseUrl}/learn.html` });
+    await waitForLoad(cdp);
+    const learnMobile = await cdp.evalExpr(`
+      (() => {
+        const overflow = document.documentElement.scrollWidth > window.innerWidth;
+        const btn = document.querySelector('[data-theme-toggle]');
+        if (btn) btn.click();
+        const darkOk = document.body.classList.contains('dark');
+        const darkOverflow = document.documentElement.scrollWidth > window.innerWidth;
+        if (btn) btn.click();
+        return { overflow, darkOk, darkOverflow, hasTitle: document.body.textContent.includes('Learn with Kalam') };
+      })()
+    `);
+    assert.equal(learnMobile.hasTitle, true);
+    assert.equal(learnMobile.overflow, false);
+    assert.equal(learnMobile.darkOk, true);
+    assert.equal(learnMobile.darkOverflow, false);
 
     // Verify offline.html renders without errors
     await cdp.send("Page.navigate", { url: `${baseUrl}/offline.html` });

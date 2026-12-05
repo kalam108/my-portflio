@@ -48,6 +48,19 @@ begin
     alter table public.study_attempts enable row level security;
     alter table public.study_settings enable row level security;
   end if;
+  -- Student portal (migration 008): backend only, no public rules
+  if to_regclass('public.students') is not null then
+    alter table public.students enable row level security;
+    alter table public.learn_courses enable row level security;
+    alter table public.course_chapters enable row level security;
+    alter table public.course_lessons enable row level security;
+    alter table public.enrollments enable row level security;
+    alter table public.lesson_progress enable row level security;
+    alter table public.student_devices enable row level security;
+    alter table public.learn_settings enable row level security;
+    alter table public.student_notifications enable row level security;
+    alter table public.portal_attempts enable row level security;
+  end if;
   if to_regprocedure('public.visitor_stats()') is not null then
     revoke execute on function public.visitor_stats() from public, anon, authenticated;
   end if;

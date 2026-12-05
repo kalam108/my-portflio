@@ -45,7 +45,7 @@ function loadEnvFile() {
 
 export function resolveStaticRoute(pathname) {
   if (pathname === "/") return path.join(ROOT, "frontend/pages/index.html");
-  if (/^\/(index|projects|hire|case-study|case-study-nanotech|admin)\.html$/.test(pathname)) {
+  if (/^\/(index|projects|hire|case-study|case-study-nanotech|admin|learn)\.html$/.test(pathname)) {
     return path.join(ROOT, "frontend/pages", pathname.slice(1));
   }
   if (/^\/(manifest\.json|robots\.txt|offline\.html)$/.test(pathname)) {
@@ -70,7 +70,7 @@ export function createAppServer({ mockHandlers = null } = {}) {
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     res.setHeader("X-Frame-Options", "SAMEORIGIN");
 
-    const apiMatch = pathname.match(/^\/api\/(auth|admin|content|message|request|upload|visit|track)$/);
+    const apiMatch = pathname.match(/^\/api\/(auth|admin|content|message|request|upload|visit|track|study|learn)$/);
     if (apiMatch) {
       const fnName = apiMatch[1];
       if (mockHandlers && mockHandlers[fnName]) {
@@ -100,6 +100,8 @@ export function createAppServer({ mockHandlers = null } = {}) {
 
     if (pathname === "/admin.html") {
       res.setHeader("X-Robots-Tag", "noindex, nofollow");
+      res.setHeader("Cache-Control", "no-store");
+    } else if (pathname === "/learn.html") {
       res.setHeader("Cache-Control", "no-store");
     } else if (pathname === "/sw.js") {
       res.setHeader("Cache-Control", "no-cache");

@@ -10,19 +10,19 @@ Personal portfolio website, PWA, privacy-first analytics engine, and standalone 
 kalam-portfolio/
 ├── api/                       # Zero-config Vercel Serverless entrypoints (forward to backend/api/)
 ├── frontend/                  # Static HTML, modular CSS, ES module JS, PWA assets
-│   ├── pages/                 # index.html, admin.html, projects.html, hire.html, case-study*.html
-│   ├── css/                   # style.css (tokens/layout), responsive.css (breakpoints), admin.css
-│   ├── js/                    # main.js, admin.js, api.js, auth.js, components/{cards,modals,navigation,utils}.js
+│   ├── pages/                 # index.html, admin.html, learn.html, projects.html, hire.html, case-study*.html
+│   ├── css/                   # style.css (tokens/layout), responsive.css (breakpoints), admin.css, learn.css
+│   ├── js/                    # main.js, admin.js, admin-portal.js, learn.js, api.js, auth.js, components/{cards,modals,navigation,notes,utils}.js
 │   ├── public/                # images/ (incl. kalam.jpg), icons/, manifest.json, robots.txt, offline.html
-│   └── sw.js                  # Service worker (CACHE_VERSION = v24)
+│   └── sw.js                  # Service worker (CACHE_VERSION = v25)
 ├── backend/                   # Node.js Vercel Serverless Functions (@vercel/node)
-│   ├── api/                   # Thin HTTP entry points (auth, admin, content, message, request, upload, visit, track)
-│   ├── services/              # Business logic (auth, content, upload, analytics)
+│   ├── api/                   # Thin HTTP entry points (auth, admin, content, learn, message, request, study, upload, visit, track)
+│   ├── services/              # Business logic (auth, content, learn, study, upload, analytics)
 │   ├── middleware/            # RBAC (auth.middleware.js), rate-limit.js, validation.js
 │   ├── config/                # Supabase REST/Auth/Storage client (supabase.js)
 │   └── utils/                 # Shared helpers, IP hashing, Telegram alerts (helpers.js)
 ├── database/                  # Ordered PostgreSQL migrations, RLS policies, and seed data
-│   ├── migrations/            # 001_initial_schema.sql … 007_study_notes.sql
+│   ├── migrations/            # 001_initial_schema.sql … 008_student_portal.sql
 │   ├── policies/              # rls_policies.sql
 │   └── seeds/                 # initial_content.sql
 ├── docs/                      # Setup, API, and Database guides
@@ -42,9 +42,10 @@ kalam-portfolio/
 ## Core Features Preserved
 
 - **Public Portfolio (`frontend/pages/index.html`)**: Hero with typing roles and `images/kalam.jpg` profile photo, About info table & animated counters, Technical Skills bars & tools chips, Featured & All Projects (with filters), Courses & Certificates with `youtube-nocookie.com` video popup, Auto-scrolling Gallery carousel with lightbox & reduced-motion support, Education timeline, Hire Me website request form, Contact form, and dynamic footer social links.
-- **PWA & Offline Support**: Install banner & Apple Home Screen hint, app shortcuts, Web App Manifest, and Service Worker (`frontend/sw.js` at `v24`, caching shell assets while never caching `/api/` or `admin`).
+- **PWA & Offline Support**: Install banner & Apple Home Screen hint, app shortcuts, Web App Manifest, and Service Worker (`frontend/sw.js` at `v25`, caching shell assets while never caching `/api/`, `admin`, or `learn`).
 - **Super Admin Dashboard (`frontend/pages/admin.html`)**: Separate sidebar/mobile-bar portal with visitor & activity analytics, "Still to do" checklist, unread notifications, full CRUD for all sections, and signed upload + magic-byte inspection.
-- **BCA Study Notes (📚 button)**: Semester 1–8 → Notes, Final Exam Questions and Lab Reports. Titles are public; files sit in a private bucket and open only with an admin-approved code (one semester, one device, 5-minute signed links). Switch it on/off in Admin → Study Notes.
+- **BCA Study Notes (📚 button)**: Semester 1–8 → Notes, Final Exam Questions and Lab Reports. Titles are public; files sit in a private bucket and open only via the Student Portal (`/learn.html?view=notes`) with an admin-approved semester request.
+- **Student Portal (`frontend/pages/learn.html`, 🎓 Portal button)**: Student accounts (email + password, Google Sign-In, 3-step Forgot Password), free & screenshot-verified paid video courses (`learn_courses`), custom protected YouTube player with moving email/ID watermark, lesson progress/resume, BCA Notes access by account, and per-student device limit.
 - **Zero Client Secrets**: The browser holds no Supabase keys; all calls route through `/api/*`, verified server-side against `public.admins` (`role = 'superadmin'`).
 
 ---

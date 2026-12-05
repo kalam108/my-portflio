@@ -166,3 +166,20 @@ Two-step signed Storage upload with server-side magic-byte verification (Superad
 
 Codes look like `KLM-XXXX-XXXX` (no 0/O/1/I/L). Only an HMAC hash is stored. 10 wrong codes from one connection → `429` for 30 minutes. When the switch is off every public action returns `403`.
 
+---
+
+## 10. `/api/learn` — Student Portal (Courses, Accounts, BCA Notes by Account)
+
+| Method / `action` | Who | Body / Params | Response |
+|---|---|---|---|
+| `GET ?action=google` | Public | — | `302` redirect to Supabase Google OAuth returning to `/learn.html` |
+| `GET ?action=catalog` | Public | — | Published `learn_courses` metadata (no YouTube IDs or paths) + semester file counts |
+| `GET ?action=course&slug=...` | Public / Student | `slug` | Course syllabus, payment QR/note, plus student enrollment & progress if logged in |
+| `POST ?action=signup\|login\|oauth\|refresh\|logout` | Student Auth | `{ email, password, device, ... }` | Session (`kalam_student_session`), student profile (`ST-XXXX`), device check (`max_devices`) |
+| `POST ?action=forgot\|forgot-resend\|forgot-verify\|reset` | Student Reset | 3-step OTP flow | AES-GCM sealed reset ticket (`student-reset`), password rules validated |
+| `GET ?action=me\|notes\|devices\|notifications` | Student (`requireStudent`) | `X-Device` + Bearer JWT | Dashboard summary, semester files, active devices, notifications |
+| `POST ?action=upload-url\|enroll\|progress\|note-link\|device-logout\|profile\|notifications-read` | Student (`requireStudent`) | Action payload | Signed `payments` upload/verify, free/paid enroll, lesson progress, 5-min signed note links |
+| `GET/POST ?action=lesson` | Student (`requireStudent`) | `lesson_id` | `{ youtube_id }` or 5-min signed PDF link only if `free_preview` or approved & unexpired |
+
+Admin management runs through `/api/admin?portal=<action>` (`requireSuperadmin` on every request): `requests`, `payment-link`, `approve`, `reject`, `turn-off`, `students`, `block`, `unblock`, `logout-devices`, `grant-access`, `courses`, `save-course`, `delete-course`, `save-chapter`, `delete-chapter`, `save-lesson`, `delete-lesson`, `reorder`, `lesson-file-link`, `check-youtube`, plus `table=learn_settings`.
+

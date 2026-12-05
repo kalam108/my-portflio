@@ -44,10 +44,10 @@ cp .env.example .env
    5. `database/migrations/005_other_skills_and_experience.sql`
    6. `database/migrations/006_visitor_activity_tracking.sql`
    7. `database/migrations/007_study_notes.sql` (BCA notes, questions & lab reports; private `study-notes` bucket)
-   8. `database/policies/rls_policies.sql`
-   9. `database/seeds/initial_content.sql` (seed content; sets initial profile photo to `images/kalam.jpg`)
-3. Open **Authentication → Users → Add user** and create your admin login account.
-4. Open **Authentication → Sign In / Providers** and disable **Allow new users to sign up**.
+   8. `database/migrations/008_student_portal.sql` (Student Portal accounts, `learn_courses`, chapters/lessons, enrollments, devices; private `payments` & `course-files` buckets)
+   9. `database/policies/rls_policies.sql`
+   10. `database/seeds/initial_content.sql` (seed content; sets initial profile photo to `images/kalam.jpg`)
+3. Open **Authentication → Sign In / Providers** → Enable **Allow new users to sign up** ON and **Confirm email** ON (so students can register; admin stays restricted by `public.admins`), plus configure Google OAuth Redirect URLs (`https://<domain>/learn.html`, `https://<domain>/admin.html`, `http://localhost:2002/learn.html`, `http://localhost:2002/admin.html`).
 5. Grant superadmin access in **SQL Editor** (replace `YOUR-LOGIN-EMAIL`):
 
    ```sql
@@ -117,5 +117,5 @@ npm test
 3. Add the environment variables from Section 2 under **Settings → Environment Variables** (Production & Preview).
 4. Trigger a redeploy so functions pick up the variables.
 
-> **PWA Cache Refresh:** Whenever you update cached static files in `frontend/`, bump `CACHE_VERSION` inside `frontend/sw.js` (currently `"v24"`).
+> **PWA Cache Refresh:** Whenever you update cached static files in `frontend/`, bump `CACHE_VERSION` inside `frontend/sw.js` (currently `"v25"`).
 

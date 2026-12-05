@@ -2068,8 +2068,15 @@ header {
 .hero-social a:hover { background: var(--main, #6d28d9); color: #fff; transform: translateY(-2px); }
 .hero-stats[hidden], .hero-social[hidden] { display: none !important; }
 
-/* ---------- 📚 BCA Notes popup ---------- */
-.notes-btn[hidden] { display: none !important; }
+/* ---------- 📚 BCA Notes popup & 🎓 Portal pill ---------- */
+.notes-btn[hidden], .portal-btn[hidden] { display: none !important; }
+.portal-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px;
+  border-radius: 999px; background: var(--main-soft); color: var(--main); border: 1px solid var(--border);
+  font-size: 14px; font-weight: 700; white-space: nowrap; flex-shrink: 0;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+.portal-btn:hover { background: var(--main); color: #fff; transform: translateY(-1px); }
 .notes-modal .modal-dialog { max-width: 900px; }
 .notes-modal .modal-body { padding: 18px 22px 26px; }
 .notes-sub { margin: 2px 0 0; font-size: 13px; color: var(--muted); }

@@ -3,7 +3,7 @@
 // =========================================
 
 // Bump CACHE_VERSION whenever static assets or pages change.
-const CACHE_VERSION = "v24";
+const CACHE_VERSION = "v25";
 const CACHE_NAME = "kalam-portfolio-" + CACHE_VERSION;
 
 const APP_SHELL = [
@@ -67,8 +67,8 @@ self.addEventListener("fetch", function (event) {
   if (url.origin !== self.location.origin) {
     return;
   }
-  // Never cache the API or the admin panel: always fresh data from the server.
-  if (url.pathname.indexOf("/api/") === 0 || url.pathname.indexOf("admin") !== -1) {
+  // Never cache the API, the admin panel, or student portal data pages: always fresh from server.
+  if (url.pathname.indexOf("/api/") === 0 || url.pathname.indexOf("admin") !== -1 || url.pathname.indexOf("learn") !== -1) {
     return;
   }
 

@@ -14,7 +14,7 @@ const { httpError, notifyTelegram } = require("../utils/helpers");
 const ORDER = "order=sort.asc,created_at.asc";
 
 async function getPublicContent() {
-  const [profile, skills, education, courses, projects, caseStudies, gallery, study] = await Promise.all([
+  const [profile, skills, education, courses, projects, caseStudies, gallery, study, learn] = await Promise.all([
     db(
       "profile?select=name,roles,intro,about,photo_url,course_label,location,interest,languages,email,phone,whatsapp,github_url,linkedin_url,facebook_url,youtube_url,cv_url,tools,hobbies,other_skills,experience,practicals_count&published=is.true&id=eq.1"
     ),
@@ -25,7 +25,9 @@ async function getPublicContent() {
     db(`case_studies?select=slug,title,tag,lead,client,site_type,built_with,live_url,cover_url,problem,features,challenges,before_url,after_url,result&published=is.true&${ORDER}`),
     db(`gallery?select=id,image_url,caption&published=is.true&${ORDER}`),
     // Notes button on/off (empty until migration 007 is run → button stays hidden)
-    db("study_settings?select=enabled&id=eq.1").catch(() => [])
+    db("study_settings?select=enabled&id=eq.1").catch(() => []),
+    // Student portal button on/off (empty until migration 008 is run → button stays hidden)
+    db("learn_settings?select=enabled&id=eq.1").catch(() => [])
   ]);
 
   const published = new Set(caseStudies.map((c) => c.slug));
@@ -41,20 +43,27 @@ async function getPublicContent() {
     projects,
     caseStudies,
     gallery,
-    studyEnabled: Boolean(study[0] && study[0].enabled)
+    studyEnabled: Boolean(study[0] && study[0].enabled),
+    learnEnabled: Boolean(learn[0] && learn[0].enabled)
   };
 }
 
 async function getAdminSummary(full) {
-  const [reqs, msgs, study] = await Promise.all([
+  const [reqs, msgs, study, portalWait] = await Promise.all([
     db("website_requests?select=id&status=eq.new&limit=100"),
     db("messages?select=id&is_read=is.false&limit=100"),
-    // empty until migration 007 is run
-    db("study_access?select=id&status=eq.pending&limit=100").catch(() => [])
+    // empty until migration 007 / 008 are run
+    db("study_access?select=id&status=eq.pending&limit=100").catch(() => []),
+    db("enrollments?select=id&status=eq.waiting&limit=100").catch(() => [])
   ]);
 
   if (!full) {
-    return { newRequests: reqs.length, unreadMessages: msgs.length, studyPending: study.length };
+    return {
+      newRequests: reqs.length,
+      unreadMessages: msgs.length,
+      studyPending: study.length,
+      portalPending: portalWait.length
+    };
   }
 
   const [profile, courses, projects, gallery, cases, latest, visitors, activity] = await Promise.all([
@@ -69,6 +78,9 @@ async function getAdminSummary(full) {
   ]);
 
   const todo = [];
+  if (portalWait.length) {
+    todo.push({ text: `${portalWait.length} student portal request${portalWait.length === 1 ? "" : "s"} waiting for approval`, go: "students" });
+  }
   if (study.length) {
     todo.push({ text: `${study.length} notes request${study.length === 1 ? "" : "s"} waiting for your approval`, go: "study" });
   }
@@ -96,6 +108,7 @@ async function getAdminSummary(full) {
     newRequests: reqs.length,
     unreadMessages: msgs.length,
     studyPending: study.length,
+    portalPending: portalWait.length,
     counts: {
       courses: courses.length,
       inProgress: courses.filter((c) => c.status === "in_progress").length,

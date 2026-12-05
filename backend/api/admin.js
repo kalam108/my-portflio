@@ -1,11 +1,18 @@
-// /api/admin?table=…  (superadmin only)
+// /api/admin?table=…  or  /api/admin?portal=…  (superadmin only)
 const { requireSuperadmin } = require("../middleware/auth.middleware");
 const contentService = require("../services/content.service");
+const learnService = require("../services/learn.service");
 const { getQuery, handler, readBody, send } = require("../utils/helpers");
 
 module.exports = handler(async (req, res) => {
   await requireSuperadmin(req);
   const q = getQuery(req);
+
+  if (q.portal) {
+    const body = req.method === "GET" || req.method === "DELETE" ? {} : await readBody(req);
+    return send(res, 200, await learnService.adminPortal(String(q.portal), q, body));
+  }
+
   const table = String(q.table || "");
 
   if (table === "summary" && req.method === "GET") {

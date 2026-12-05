@@ -18,6 +18,7 @@ import {
 } from "./auth.js";
 import { escapeHtml as esc, safeAdminLink as safeLink } from "./components/utils.js";
 import { showStudy } from "./admin-study.js";
+import { showPortalCourses, showPortalStudents } from "./admin-portal.js";
 
 const $ = (sel, root) => (root || document).querySelector(sel);
 
@@ -228,19 +229,21 @@ const SECTIONS = {
     ]
   },
   study: { label: "Study Notes", custom: true },
+  students: { label: "Students", custom: true },
+  video_courses: { label: "Video lessons", custom: true },
   website_requests: { label: "Requests", inbox: true },
   messages: { label: "Messages", inbox: true }
 };
 
-const ORDER = ["dashboard", "profile", "skills", "education", "courses", "projects", "case_studies", "gallery", "study", "website_requests", "messages"];
+const ORDER = ["dashboard", "profile", "skills", "education", "courses", "projects", "case_studies", "gallery", "study", "students", "video_courses", "website_requests", "messages"];
 let current = "dashboard";
-const counts = { newRequests: 0, unreadMessages: 0, studyPending: 0 };
+const counts = { newRequests: 0, unreadMessages: 0, portalPending: 0 };
 let rows = [];
 const listFilter = {};
 let pollTimer;
 
 const countFor = (key) =>
-  key === "website_requests" ? counts.newRequests : key === "messages" ? counts.unreadMessages : key === "study" ? counts.studyPending : 0;
+  key === "website_requests" ? counts.newRequests : key === "messages" ? counts.unreadMessages : key === "students" ? counts.portalPending : 0;
 
 function renderNav() {
   $("#nav").innerHTML = ORDER.map((key) => {
@@ -258,7 +261,7 @@ function renderNav() {
   };
   setCount($("#tabReq"), counts.newRequests);
   setCount($("#tabMsg"), counts.unreadMessages);
-  setCount($("#bellCount"), counts.newRequests + counts.unreadMessages);
+  setCount($("#bellCount"), counts.newRequests + counts.unreadMessages + counts.portalPending);
 }
 
 function openSheet(id) {
@@ -305,7 +308,7 @@ async function refreshCounts() {
     const c = await api("/api/admin?table=summary");
     counts.newRequests = c.newRequests;
     counts.unreadMessages = c.unreadMessages;
-    counts.studyPending = c.studyPending || 0;
+    counts.portalPending = c.portalPending || 0;
     renderNav();
   } catch {
     // shown elsewhere
@@ -318,6 +321,8 @@ async function showSection(key, opts) {
   try {
     if (key === "dashboard") return await showDashboard();
     if (key === "study") return await showStudy({ api, content, toast, refreshCounts });
+    if (key === "students") return await showPortalStudents({ api, content, toast, refreshCounts, go });
+    if (key === "video_courses") return await showPortalCourses({ api, content, toast });
     if (cfg.inbox) return await showInbox(key);
     if (cfg.single) return showForm(key, await api("/api/admin?table=" + key), true);
     rows = await api("/api/admin?table=" + key);
@@ -387,7 +392,7 @@ async function showDashboard() {
   const d = await api("/api/admin?table=summary&full=1");
   counts.newRequests = d.newRequests;
   counts.unreadMessages = d.unreadMessages;
-  counts.studyPending = d.studyPending || 0;
+  counts.portalPending = d.portalPending || 0;
   renderNav();
   const c = d.counts || {};
   const v = d.visitors;
@@ -531,13 +536,13 @@ const CARDS = {
     '<p class="muted" id="galleryStatus" role="status" style="margin:10px 0"></p>' +
     (rows.length
       ? '<div class="photo-grid">' +
-        rows
-          .map(
-            (r, i) =>
-              `<article class="card photo"><img src="${esc(safeLink(r.image_url))}" alt="${esc(r.caption || "Gallery photo")}" loading="lazy"><div class="proj-body"><span>${esc(r.caption || "No caption")}${hiddenTag(r)}</span><div class="card-actions">${moveBtns(i)}${editDel(i)}</div></div></article>`
-          )
-          .join("") +
-        "</div>"
+      rows
+        .map(
+          (r, i) =>
+            `<article class="card photo"><img src="${esc(safeLink(r.image_url))}" alt="${esc(r.caption || "Gallery photo")}" loading="lazy"><div class="proj-body"><span>${esc(r.caption || "No caption")}${hiddenTag(r)}</span><div class="card-actions">${moveBtns(i)}${editDel(i)}</div></div></article>`
+        )
+        .join("") +
+      "</div>"
       : '<div class="photo-grid"><div class="photo-empty">Empty</div><div class="photo-empty">Empty</div><div class="photo-empty">Empty</div><div class="photo-empty">Empty</div></div>')
 };
 
@@ -715,10 +720,10 @@ function showForm(key, row, single) {
         f.type === "check"
           ? el.checked
           : f.type === "number"
-          ? Number(el.value)
-          : f.type === "tags"
-          ? el.value.split(",").map((s) => s.trim()).filter(Boolean)
-          : el.value.trim();
+            ? Number(el.value)
+            : f.type === "tags"
+              ? el.value.split(",").map((s) => s.trim()).filter(Boolean)
+              : el.value.trim();
       if (f.req && (v === "" || (Array.isArray(v) && !v.length))) {
         $("#formError").textContent = `“${f.label}” is required.`;
         if (el.focus) el.focus();
@@ -1221,7 +1226,8 @@ $("#resetResend").onclick = async () => {
 
 $("#logoutBtn").onclick = () => logout("");
 $("#logoutBtn2").onclick = () => logout("");
-$("#bellBtn").onclick = () => go(counts.newRequests || !counts.unreadMessages ? "website_requests" : "messages");
+$("#bellBtn").onclick = () =>
+  go(counts.portalPending ? "students" : counts.newRequests || !counts.unreadMessages ? "website_requests" : "messages");
 
 function startWithSavedSession() {
   const existingSession = loadSession();

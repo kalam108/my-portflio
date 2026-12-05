@@ -48,6 +48,7 @@
     { "source": "/case-study.html", "destination": "/pages/case-study.html" },
     { "source": "/case-study-nanotech.html", "destination": "/pages/case-study-nanotech.html" },
     { "source": "/admin.html", "destination": "/pages/admin.html" },
+    { "source": "/learn.html", "destination": "/pages/learn.html" },
     { "source": "/manifest.json", "destination": "/public/manifest.json" },
     { "source": "/robots.txt", "destination": "/public/robots.txt" },
     { "source": "/offline.html", "destination": "/public/offline.html" },

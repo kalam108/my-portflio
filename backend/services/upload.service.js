@@ -14,7 +14,7 @@ const {
 } = require("../middleware/validation");
 const { httpError } = require("../utils/helpers");
 
-async function signUpload(bucket, size, type) {
+async function signUpload(bucket, size, type, folder = "") {
   const allowed = checkBucket(String(bucket || ""));
   const bytes = Number(size || 0);
   const max = maxBytesFor(bucket);
@@ -29,7 +29,8 @@ async function signUpload(bucket, size, type) {
     );
   }
   const now = new Date();
-  const path = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}/${crypto.randomUUID()}.${EXT[kind]}`;
+  const dir = folder && /^[0-9a-f-]{36}$/i.test(folder) ? folder : `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const path = `${dir}/${crypto.randomUUID()}.${EXT[kind]}`;
   const r = await storageRequest(`object/upload/sign/${bucket}/${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -42,10 +43,13 @@ async function signUpload(bucket, size, type) {
   return { path, uploadUrl: `${supabaseUrl()}/storage/v1${data.url}` };
 }
 
-async function verifyUpload(bucket, path) {
+async function verifyUpload(bucket, path, expectedFolder = "") {
   const allowed = checkBucket(String(bucket || ""));
   const safePath = String(path || "");
-  if (!/^\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp|pdf)$/.test(safePath)) {
+  const validShape = expectedFolder
+    ? new RegExp(`^${expectedFolder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\/[0-9a-f-]{36}\\.(jpg|png|webp|pdf)$`, "i").test(safePath)
+    : /^\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp|pdf)$/.test(safePath);
+  if (!validShape) {
     throw httpError(400, "Bad file path.");
   }
   const r = await storageRequest(`object/${bucket}/${safePath}`);

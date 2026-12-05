@@ -121,13 +121,14 @@ async function verifyCode(ticket, code, req) {
   return formatSession(data);
 }
 
-// "Sign in with Google": send the browser to Supabase → Google → back to /admin.html#access_token=…
-// Google's own 2-Step Verification protects this way in; the admins table is still checked after.
-function googleUrl(req) {
+// "Sign in with Google": send the browser to Supabase → Google → back to /admin.html or /learn.html
+// Google's own 2-Step Verification protects this way in; admin/student tables are checked after.
+function googleUrl(req, page = "/admin.html") {
   const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
   if (!/^[a-z0-9.-]+(:\d+)?$/i.test(host)) throw httpError(400, "Bad host.");
   const proto = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host) ? "http" : "https";
-  const back = `${proto}://${host}/admin.html`;
+  const target = page === "/learn.html" ? "/learn.html" : "/admin.html";
+  const back = `${proto}://${host}${target}`;
   return `${supabaseUrl()}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(back)}`;
 }
 
@@ -146,12 +147,12 @@ function checkNewPassword(pw) {
   return p;
 }
 
-// step 1: email → a 6-digit code (always the same answer, so nobody can test which emails are admins)
-async function forgotStart(email) {
+// step 1: email → a 6-digit code (always the same answer, so nobody can test registered emails)
+async function forgotStart(email, { purpose = "reset" } = {}) {
   const cleanEmail = String(email || "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) throw httpError(400, "Enter your email.");
   await sendCode(cleanEmail).catch(() => {});
-  return { step: "reset", ticket: makeTicket(cleanEmail, "reset"), sentTo: maskEmail(cleanEmail), minutes: TICKET_MINUTES };
+  return { step: "reset", ticket: makeTicket(cleanEmail, purpose), sentTo: maskEmail(cleanEmail), minutes: TICKET_MINUTES };
 }
 
 async function setPassword(accessToken, password) {
@@ -169,8 +170,8 @@ async function setPassword(accessToken, password) {
 }
 
 // step 2: the 6-digit code → checked now; the browser gets a sealed "new password" ticket (no session yet)
-async function forgotVerify(ticket, code, req) {
-  const email = readTicket(ticket, "reset");
+async function forgotVerify(ticket, code, req, { purpose = "reset", checkAdmin = true } = {}) {
+  const email = readTicket(ticket, purpose);
   const token = String(code || "").replace(/\D/g, "");
   if (!/^\d{6,10}$/.test(token)) throw httpError(400, "Type the 6-digit code from your email.");
   let data;
@@ -179,14 +180,21 @@ async function forgotVerify(ticket, code, req) {
   } catch {
     throw httpError(401, "This code is wrong or too old. Check the newest email, or press “Send again”.");
   }
-  req.headers.authorization = `Bearer ${data.access_token}`;
-  await requireSuperadmin(req);
-  return { step: "newpw", ticket: seal({ e: email, a: data.access_token, r: data.refresh_token, s: data.expires_in }), minutes: TICKET_MINUTES };
+  if (checkAdmin) {
+    req.headers.authorization = `Bearer ${data.access_token}`;
+    await requireSuperadmin(req);
+  }
+  return {
+    step: "newpw",
+    ticket: seal({ e: email, a: data.access_token, r: data.refresh_token, s: data.expires_in, p: purpose }),
+    minutes: TICKET_MINUTES
+  };
 }
 
-// step 3: new password + confirm → saved, admin logged in (only with a ticket from a right code)
-async function resetPassword(ticket, newPassword) {
+// step 3: new password + confirm → saved, logged in (only with a ticket from a right code)
+async function resetPassword(ticket, newPassword, { purpose = "reset" } = {}) {
   const t = unseal(ticket);
+  if ((t.p || "reset") !== purpose) throw httpError(401, "Please start “Forgot password” again.");
   const password = checkNewPassword(newPassword);
   await setPassword(t.a, password);
   return formatSession({ access_token: t.a, refresh_token: t.r, expires_in: t.s, user: { email: t.e } });
@@ -220,8 +228,8 @@ function unseal(ticket) {
   return data;
 }
 
-async function forgotResend(ticket) {
-  const email = readTicket(ticket, "reset");
+async function forgotResend(ticket, { purpose = "reset" } = {}) {
+  const email = readTicket(ticket, purpose);
   await sendCode(email).catch(() => {});
   return { ok: true, sentTo: maskEmail(email) };
 }
@@ -250,6 +258,8 @@ async function logout(req) {
 }
 
 module.exports = {
+  formatSession,
+  ticketSecret,
   login,
   resend,
   verifyCode,

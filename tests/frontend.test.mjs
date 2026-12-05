@@ -57,7 +57,8 @@ test("All manifest.json, sw.js, and HTML referenced routes resolve to existing f
   }
 
   const swText = fs.readFileSync(path.join(ROOT, "frontend/sw.js"), "utf8");
-  assert.ok(swText.includes('CACHE_VERSION = "v24"'), "Expected CACHE_VERSION to be v24 in sw.js");
+  assert.ok(swText.includes('CACHE_VERSION = "v25"'), "Expected CACHE_VERSION to be v25 in sw.js");
+  assert.ok(swText.includes('indexOf("learn") !== -1'), "Expected sw.js not to cache /learn* data calls");
   const appShellMatch = swText.match(/APP_SHELL\s*=\s*\[([\s\S]*?)\]/);
   assert.ok(appShellMatch, "APP_SHELL array missing in sw.js");
   const routes = [...appShellMatch[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
@@ -79,11 +80,12 @@ test("All manifest.json, sw.js, and HTML referenced routes resolve to existing f
   );
   assert.ok(vercel.rewrites.some((r) => r.source === "/" && r.destination === "/pages/index.html"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/admin.html" && r.destination === "/pages/admin.html"));
+  assert.ok(vercel.rewrites.some((r) => r.source === "/learn.html" && r.destination === "/pages/learn.html"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/images/:path*" && r.destination === "/public/images/:path*"));
   assert.ok(vercel.headers.some((h) => h.source === "/admin.html" && h.headers.some((x) => x.key === "X-Robots-Tag")));
   assert.ok(vercel.headers.some((h) => h.source === "/sw.js" && h.headers.some((x) => x.key === "Service-Worker-Allowed")));
 
-  for (const fn of ["admin", "auth", "content", "message", "request", "track", "upload", "visit"]) {
+  for (const fn of ["admin", "auth", "content", "learn", "message", "request", "study", "track", "upload", "visit"]) {
     const entryPath = path.join(ROOT, "api", fn + ".js");
     const targetPath = path.join(ROOT, "backend/api", fn + ".js");
     assert.ok(fs.existsSync(entryPath), `Missing root Vercel entrypoint: api/${fn}.js`);
