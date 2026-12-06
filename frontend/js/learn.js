@@ -286,7 +286,7 @@ function publicHeaderHtml() {
     `${svg('<path d="M14 4h6v6"></path><path d="M10 14 20 4"></path><path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5"></path>', 17)}<span class="hide-xs">Website</span></a>` +
     (state.session
       ? '<button type="button" class="btn btn-sm pub-login-btn" data-go="overview">Dashboard</button>'
-      : '<button type="button" class="btn btn-sm pub-login-btn" data-go="login">Log in<span class="hide-xs"> / Sign up</span></button>') +
+      : "") + // logged out: the page itself is the log in card, so no second Log in button
     "</div></div></header>"
   );
 }
@@ -424,12 +424,12 @@ function authCardHtml() {
   return (
     publicHeaderHtml() +
     '<main class="auth-wrap"><div class="card auth-card">' +
-    '<div class="auth-head"><h1>Welcome, student</h1><p>Log in or sign up to access courses and BCA notes</p></div>' +
+    '<div class="auth-head"><h1>Welcome, student</h1><p>Log in or sign up to watch the video courses</p></div>' +
     `<div class="auth-tabs" role="tablist"><button type="button" role="tab" class="${!isSignup ? "on" : ""}" data-atab="login">Log in</button><button type="button" role="tab" class="${isSignup ? "on" : ""}" data-atab="signup">Sign up</button></div>` +
     `<a class="btn btn-ghost btn-block btn-google" href="/api/learn?action=google">${GOOGLE_SVG}Continue with Google</a>` +
     '<div class="auth-or" aria-hidden="true"><span>or</span></div>' +
     (isSignup ? signupForm : loginForm) +
-    '<button type="button" class="link-btn" style="align-self:center" data-go="catalog">← Browse courses &amp; notes</button>' +
+    '<a class="link-btn" style="align-self:center" href="/index.html">← Back to website</a>' +
     "</div></main>"
   );
 }
@@ -437,7 +437,6 @@ function authCardHtml() {
 const NAV_ITEMS = [
   ["overview", "Overview", ICONS.overview],
   ["courses", "My Courses", ICONS.courses],
-  ["notes", "BCA Notes", ICONS.notes],
   ["notifications", "Notifications", ICONS.notifications],
   ["progress", "Progress", ICONS.progress],
   ["certificates", "Certificates", ICONS.certificates],
@@ -477,7 +476,7 @@ function dashboardShell(innerHtml) {
     '<nav class="lms-tabbar" aria-label="Student mobile navigation">' +
     `<button type="button" data-go="overview" class="${v === "overview" ? "active" : ""}">${svg(ICONS.overview, 20)}Overview</button>` +
     `<button type="button" data-go="courses" class="${v === "courses" ? "active" : ""}">${svg(ICONS.courses, 20)}Courses</button>` +
-    `<button type="button" data-go="notes" class="${v === "notes" ? "active" : ""}">${svg(ICONS.notes, 20)}Notes</button>` +
+    `<button type="button" data-go="progress" class="${v === "progress" ? "active" : ""}">${svg(ICONS.progress, 20)}Progress</button>` +
     `<button type="button" data-go="payments" class="${v === "payments" ? "active" : ""}">${svg(ICONS.payments, 20)}Payments</button>` +
     `<button type="button" id="stMoreBtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.5"></circle><circle cx="12" cy="12" r="1.5"></circle><circle cx="19" cy="12" r="1.5"></circle></svg>More</button>` +
     "</nav></div>"
@@ -491,7 +490,6 @@ function overviewView() {
   const firstName = (me.student.full_name || "there").split(" ")[0];
   const shortcuts = [
     ["courses", "🎬 My Courses", "Browse and watch your courses"],
-    ["notes", "📚 BCA Notes", "Notes, exam questions & lab reports"],
     ["notifications", "🔔 Notifications", "Approval updates from Kalam"],
     ["progress", "📈 Progress", "Track completed lessons"],
     ["certificates", "🏆 Certificates", "Earned course certificates"],
@@ -507,7 +505,7 @@ function overviewView() {
     '<div class="stat-tiles">' +
     `<div class="card stat-box"><strong>${sum.enrolledCourses || 0}</strong><span>ENROLLED COURSES</span></div>` +
     `<div class="card stat-box"><strong>${sum.completedCourses || 0}</strong><span>COMPLETED COURSES</span></div>` +
-    `<div class="card stat-box"><strong>${sum.openSemesters || 0}</strong><span>NOTES SEMESTERS OPEN</span></div>` +
+    `<div class="card stat-box"><strong>${((state.catalog && state.catalog.courses) || []).length}</strong><span>COURSES AVAILABLE</span></div>` +
     `<div class="card stat-box"><strong>${sum.waitingCount || 0}</strong><span>WAITING FOR APPROVAL</span></div>` +
     "</div>" +
     (cont
@@ -1085,18 +1083,20 @@ async function logoutStudent() {
 
 async function renderView() {
   const v = state.route.view;
+  // Video courses are shown only after log in. BCA Notes are NOT in the portal:
+  // they open with an access code from the 📚 button on the home page.
+  if (v === "notes") return go({ view: "courses" }, true);
   if (v === "catalog") {
+    if (state.session) return go({ view: "courses" }, true);
+    // ask the server once, only to know if the portal is switched off
     if (!state.catalog) state.catalog = await api("catalog", "GET", null, false).catch(() => ({ enabled: false }));
-    appEl().innerHTML = catalogHtml();
+    if (state.catalog && state.catalog.enabled === false) {
+      appEl().innerHTML = catalogHtml();
+      return;
+    }
+    return go({ view: "login" }, true);
   } else if (v === "login" || v === "signup" || v === "forgot") {
     appEl().innerHTML = authCardHtml();
-  } else if (v === "course" && !state.session) {
-    try {
-      state.courseData = await api("course", "GET", { slug: state.route.course }, false);
-      appEl().innerHTML = publicHeaderHtml() + `<main class="pub-wrap">${courseDetailHtml()}</main>`;
-    } catch (err) {
-      appEl().innerHTML = publicHeaderHtml() + `<main class="pub-wrap"><div class="card empty"><p class="form-error">${esc(err.message)}</p><button type="button" class="btn btn-sm" data-go="catalog">← Back</button></div></main>`;
-    }
   } else {
     if (!state.session) return go({ view: "login" }, true);
     if (!state.catalog) state.catalog = await api("catalog", "GET", null, false).catch(() => ({ enabled: true, courses: [], semesters: [] }));

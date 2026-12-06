@@ -2116,6 +2116,21 @@ header {
   background: var(--bg); border: 1px solid var(--border-neutral);
 }
 .notes-type { flex: none; width: 48px; height: 40px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; background: var(--main-soft); color: var(--main); }
+/* "Unit 1" badge + subject heading inside Notes / Questions / Lab */
+.notes-unit { flex: none; min-width: 58px; height: 40px; padding: 0 8px; box-sizing: border-box; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; font-size: 12.5px; font-weight: 800; background: var(--main); color: #fff; white-space: nowrap; }
+/* Semester → subjects → Notes / Questions / Lab */
+.notes-step { margin: 4px 0 10px; font-size: 14px; font-weight: 700; color: var(--muted); }
+.notes-subjects { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-bottom: 8px; }
+.notes-subject-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 36px 14px 14px; border-radius: 14px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.2s ease, transform 0.2s ease; }
+.notes-subject-card:hover, .notes-subject-card:focus-visible { border-color: var(--main); transform: translateY(-1px); }
+.notes-subject-card b { font-size: 15px; line-height: 1.3; }
+.notes-subject-card small { font-size: 12.5px; color: var(--muted); }
+.notes-subject-go { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 22px; color: var(--main); }
+.notes-subject-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 2px 0 12px; }
+.notes-subject-bar h4 { margin: 0; font-size: 17px; }
+.notes-back { border: 1px solid var(--border); background: var(--card); color: var(--main); border-radius: 999px; min-height: 36px; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.notes-empty-box { margin: 8px 0; padding: 16px; border-radius: 12px; border: 1px dashed var(--border); color: var(--muted); text-align: center; }
+@media (max-width: 480px) { .notes-subjects { grid-template-columns: 1fr; } }
 .notes-file-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .notes-file-text b { font-size: 15px; overflow-wrap: anywhere; }
 .notes-file-text small { font-size: 12.5px; color: var(--muted); }
@@ -2124,3 +2139,26 @@ header {
 .notes-empty { padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--border-neutral); color: var(--muted); font-size: 14px; }
 .notes-foot { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
 .notes-link { border: none; background: none; padding: 0; color: var(--main); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+
+/* ---------- 📚 Notes viewer (read inside the website, watermark, no save / print) ---------- */
+body.nv-open { overflow: hidden; }
+.nv { position: fixed; inset: 0; z-index: 3000; display: flex; flex-direction: column; background: #0d0b22; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.nv-bar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: #15122e; color: #fff; }
+.nv-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.nv-close { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.25); background: transparent; color: #fff; font-size: 18px; cursor: pointer; }
+.nv-body { position: relative; flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; }
+.nv-pages { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px; }
+.nv-pagebox { position: relative; width: 100%; max-width: 900px; }
+.nv-page { display: block; width: 100%; height: auto; background: #fff; border-radius: 6px; pointer-events: none; }
+/* small faint QR mark (who opened this file) — bottom-right of every page */
+.nv-mark { position: absolute; right: 2%; bottom: 1.5%; width: 84px; height: 84px; pointer-events: none; image-rendering: pixelated; }
+@media (max-width: 600px) { .nv-mark { width: 64px; height: 64px; } }
+.nv-loading { color: #e5e7eb; margin: 40px 0; text-align: center; }
+.nv-wm { position: fixed; top: 60px; bottom: 36px; left: 0; right: 0; z-index: 1; pointer-events: none; overflow: hidden; display: flex; flex-direction: column; justify-content: space-around; align-items: center; }
+.nv-wm span { display: block; transform: rotate(-20deg); white-space: nowrap; font-size: 15px; font-weight: 700; letter-spacing: 1px; color: rgba(109, 40, 217, 0.11); }
+.nv-note { margin: 0; padding: 8px 16px; text-align: center; font-size: 12.5px; color: #c4b5fd; background: #15122e; }
+.nv.nv-blur .nv-body { filter: blur(18px); }
+@media (max-width: 600px) { .nv-wm span { font-size: 12px; } .nv-pages { padding: 10px; } }
+@media print {
+  .nv { display: none !important; }
+}

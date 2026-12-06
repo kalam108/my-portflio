@@ -45,6 +45,13 @@ async function isEnabled() {
   return Boolean(rows[0] && rows[0].enabled);
 }
 
+// watermark switch (Admin → Study Notes). ON unless Kalam turned it off; ON before migration 010 is run.
+async function watermarkSetting() {
+  const rows = await db("study_settings?select=watermark,watermark_text,watermark_qr&id=eq.1").catch(() => []);
+  const r = rows[0] || {};
+  return { on: r.watermark !== false, qr: r.watermark_qr !== false, text: String(r.watermark_text || "Kalam").trim().slice(0, 40) || "Kalam" };
+}
+
 async function requireEnabled() {
   if (!(await isEnabled())) throw httpError(403, "Notes are closed right now. Please check again later.");
 }
@@ -55,7 +62,7 @@ async function getCatalog() {
     db("study_subjects?select=id,semester,name&published=is.true&order=semester.asc,sort.asc,created_at.asc"),
     // file_path is NOT sent: the website only knows titles until a code opens them
     db(
-      "study_files?select=id,semester,subject_id,kind,title,exam_year,file_type&published=is.true&order=semester.asc,sort.asc,created_at.asc"
+      "study_files?select=id,semester,subject_id,kind,title,exam_year,unit,file_type&published=is.true&order=semester.asc,sort.asc,created_at.asc"
     )
   ]);
   return {
@@ -69,6 +76,7 @@ async function getCatalog() {
         kind: f.kind,
         title: f.title,
         exam_year: f.exam_year,
+        unit: f.unit || null,
         file_type: f.file_type
       }))
     }))
@@ -171,7 +179,7 @@ async function signedLink(path) {
 }
 
 async function getFileRow(id) {
-  const rows = await db(`study_files?select=semester,file_path,published&id=eq.${uuid(id)}`);
+  const rows = await db(`study_files?select=semester,kind,title,unit,file_type,file_path,published&id=eq.${uuid(id)}`);
   if (!rows[0]) throw httpError(404, "This file was removed.");
   return rows[0];
 }
@@ -182,7 +190,26 @@ async function fileLink(code, id, deviceId, hash) {
   if (!f.published || f.semester !== a.semester) {
     throw httpError(403, `Your code opens only Semester ${a.semester}.`);
   }
-  return { url: await signedLink(f.file_path), seconds: LINK_SECONDS };
+  const url = await signedLink(f.file_path);
+  // Lab reports may be downloaded (students write their own anyway).
+  // Notes and exam questions are only shown inside the website viewer, with a watermark.
+  if (f.kind === "lab") {
+    const name = `${(f.unit ? `Unit ${f.unit} ` : "") + (f.title || "lab-report")}`.replace(/[^\w\- ]+/g, "").trim().slice(0, 80) || "lab-report";
+    return { url: `${url}&download=${encodeURIComponent(`${name}.${f.file_type || "pdf"}`)}`, seconds: LINK_SECONDS, mode: "download" };
+  }
+  const clean = normalizeCode(code) || "";
+  const wm = await watermarkSetting();
+  return {
+    url,
+    seconds: LINK_SECONDS,
+    mode: "view",
+    type: f.file_type === "pdf" ? "pdf" : "image",
+    title: f.title || "",
+    // shown over every page, so a screenshot or photo can be traced back to this code ("" = switched off in Admin)
+    watermark: wm.on ? `${String(a.name || "Student").slice(0, 40)} · ${clean.slice(0, 4)}…${clean.slice(-4)} · ${wm.text}` : "",
+    // hidden-ish QR mark: a phone camera reads "KN:<request id>" → Admin → Study Notes → "Who shared this?"
+    mark: wm.qr ? `KN:${a.id}` : ""
+  };
 }
 
 // ---------- admin ----------

@@ -325,7 +325,7 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
 
     await cdp.send("Page.navigate", { url: `${baseUrl}/learn.html` });
     await waitForLoad(cdp);
-    const learnDesktopOk = await cdp.evalExpr("document.body.textContent.includes('Learn with Kalam') && document.documentElement.scrollWidth <= window.innerWidth");
+    const learnDesktopOk = await cdp.evalExpr("document.body.textContent.includes('Welcome, student') && document.documentElement.scrollWidth <= window.innerWidth");
     assert.equal(learnDesktopOk, true);
 
     // 3. Legacy redirect check
@@ -378,7 +378,7 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
         const darkOk = document.body.classList.contains('dark');
         const darkOverflow = document.documentElement.scrollWidth > window.innerWidth;
         if (btn) btn.click();
-        return { overflow, darkOk, darkOverflow, hasTitle: document.body.textContent.includes('Learn with Kalam') };
+        return { overflow, darkOk, darkOverflow, hasTitle: document.body.textContent.includes('Welcome, student') };
       })()
     `);
     assert.equal(learnMobile.hasTitle, true);

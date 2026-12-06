@@ -746,3 +746,36 @@ test("Student Portal: YouTube parser, lesson access, student blocked on admin, d
   }
 });
 
+
+test("BCA notes files keep a Unit number (1–20 or empty) and the catalog sends it", async () => {
+  const { ADMIN_TABLES, cleanAdminFields } = require("../backend/middleware/validation");
+  const base = { semester: 3, title: "Introduction", file_path: "2026/12/0b6f0c2e-4c1a-4f7e-9a3b-2f1d7c9e8a11.pdf", file_type: "pdf", kind: "notes" };
+  const withUnit = cleanAdminFields(ADMIN_TABLES.study_files, { ...base, unit: "2" }, true);
+  assert.equal(withUnit.unit, 2);
+  assert.equal(cleanAdminFields(ADMIN_TABLES.study_files, { ...base, unit: "" }, true).unit, null);
+  assert.equal(cleanAdminFields(ADMIN_TABLES.study_files, { ...base, unit: 99 }, true).unit, 20);
+
+  process.env.PORTFOLIO_SUPABASE_URL = "https://mock.supabase.co";
+  process.env.PORTFOLIO_SERVICE_ROLE_KEY = "service-role-key";
+  const study = require("../backend/services/study.service");
+  const origFetch = global.fetch;
+  const asked = [];
+  global.fetch = async (url) => {
+    const u = String(url);
+    asked.push(u);
+    const json = (d) => new Response(JSON.stringify(d), { status: 200 });
+    if (u.includes("study_settings")) return json([{ enabled: true }]);
+    if (u.includes("study_subjects")) return json([{ id: "s1", semester: 3, name: "DSA" }]);
+    if (u.includes("study_files")) return json([{ id: "f1", semester: 3, subject_id: "s1", kind: "notes", title: "Intro", exam_year: "", unit: 1, file_type: "pdf" }]);
+    return json([]);
+  };
+  try {
+    const cat = await study.getCatalog();
+    const sem3 = cat.semesters.find((s) => s.semester === 3);
+    assert.equal(sem3.files[0].unit, 1);
+    assert.equal(sem3.files[0].file_path, undefined, "file paths never go to the website");
+    assert.ok(asked.some((u) => u.includes("study_files?select=") && u.includes("unit")));
+  } finally {
+    global.fetch = origFetch;
+  }
+});

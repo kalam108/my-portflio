@@ -173,6 +173,8 @@ const ADMIN_TABLES = {
       kind: oneOf("notes", "questions", "lab"),
       title: text(150),
       exam_year: text(20),
+      // Unit 1–20; empty = not for one unit (full syllabus, question paper…)
+      unit: (v) => (v === null || v === undefined || v === "" ? null : int(1, 20)(v)),
       file_path: studyPath,
       file_type: oneOf("pdf", "jpg", "png", "webp"),
       sort: int(0, 9999),
@@ -183,7 +185,8 @@ const ADMIN_TABLES = {
   },
   study_settings: {
     single: true,
-    fields: { enabled: bool }
+    // watermark: name + code over every page of Notes / Questions (needs migration 010)
+    fields: { enabled: bool, watermark: bool, watermark_text: text(40), watermark_qr: bool }
   },
   study_access: {
     // approve / reject / revoke go through /api/study (they make or clear the code)
