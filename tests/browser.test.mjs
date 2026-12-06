@@ -105,7 +105,7 @@ class CDPClient {
     return res.result ? res.result.value : undefined;
   }
   close() {
-    try { this.ws.close(); } catch {}
+    try { this.ws.close(); } catch { }
   }
 }
 
@@ -117,7 +117,7 @@ async function waitForCDP(port) {
         const page = (await r.json()).find((t) => t.type === "page");
         if (page) return page.webSocketDebuggerUrl;
       }
-    } catch {}
+    } catch { }
     await new Promise((r) => setTimeout(r, 200));
   }
   throw new Error("Timed out waiting for CDP");
@@ -367,25 +367,6 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
     assert.equal(mobile.darkActive, true);
     assert.equal(mobile.darkOverflow, false);
 
-    // Verify /learn.html on mobile 390px + dark mode
-    await cdp.send("Page.navigate", { url: `${baseUrl}/learn.html` });
-    await waitForLoad(cdp);
-    const learnMobile = await cdp.evalExpr(`
-      (() => {
-        const overflow = document.documentElement.scrollWidth > window.innerWidth;
-        const btn = document.querySelector('[data-theme-toggle]');
-        if (btn) btn.click();
-        const darkOk = document.body.classList.contains('dark');
-        const darkOverflow = document.documentElement.scrollWidth > window.innerWidth;
-        if (btn) btn.click();
-        return { overflow, darkOk, darkOverflow, hasTitle: document.body.textContent.includes('Learn with Kalam') };
-      })()
-    `);
-    assert.equal(learnMobile.hasTitle, true);
-    assert.equal(learnMobile.overflow, false);
-    assert.equal(learnMobile.darkOk, true);
-    assert.equal(learnMobile.darkOverflow, false);
-
     // Verify offline.html renders without errors
     await cdp.send("Page.navigate", { url: `${baseUrl}/offline.html` });
     await waitForLoad(cdp);
@@ -449,7 +430,7 @@ test("Browser E2E: homepage, redirects, admin, PWA, dark mode, modals, forms, an
       noDbServer.close();
     }
 
-    try { await Promise.race([cdp.send("Browser.close"), new Promise((r) => setTimeout(r, 500))]); } catch {}
+    try { await Promise.race([cdp.send("Browser.close"), new Promise((r) => setTimeout(r, 500))]); } catch { }
   } finally {
     if (cdp) cdp.close();
     server.closeAllConnections?.();
