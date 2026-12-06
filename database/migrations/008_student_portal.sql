@@ -8,6 +8,13 @@
 -- Safe to run more than once. Run after 001–007 (Supabase → SQL Editor → Run).
 -- =====================================================================
 
+create or replace function public.set_updated_at()
+returns trigger language plpgsql as $$
+begin
+  new.updated_at = now();
+  return new;
+end $$;
+
 create table if not exists public.students (
   id uuid primary key references auth.users(id) on delete cascade,
   email text not null unique,
