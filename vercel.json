@@ -6,30 +6,57 @@
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "X-Frame-Options", "value": "SAMEORIGIN" }
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "SAMEORIGIN"
+        }
       ]
     },
     {
       "source": "/admin.html",
       "headers": [
-        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
-        { "key": "Cache-Control", "value": "no-store" }
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
       ]
     },
     {
       "source": "/pages/admin.html",
       "headers": [
-        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
-        { "key": "Cache-Control", "value": "no-store" }
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
       ]
     },
     {
       "source": "/sw.js",
       "headers": [
-        { "key": "Cache-Control", "value": "no-cache" },
-        { "key": "Service-Worker-Allowed", "value": "/" }
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        },
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/"
+        }
       ]
     }
   ],
@@ -41,18 +68,57 @@
     }
   ],
   "rewrites": [
-    { "source": "/", "destination": "/pages/index.html" },
-    { "source": "/index.html", "destination": "/pages/index.html" },
-    { "source": "/projects.html", "destination": "/pages/projects.html" },
-    { "source": "/hire.html", "destination": "/pages/hire.html" },
-    { "source": "/case-study.html", "destination": "/pages/case-study.html" },
-    { "source": "/case-study-nanotech.html", "destination": "/pages/case-study-nanotech.html" },
-    { "source": "/admin.html", "destination": "/pages/admin.html" },
-    { "source": "/learn.html", "destination": "/pages/learn.html" },
-    { "source": "/manifest.json", "destination": "/public/manifest.json" },
-    { "source": "/robots.txt", "destination": "/public/robots.txt" },
-    { "source": "/offline.html", "destination": "/public/offline.html" },
-    { "source": "/images/:path*", "destination": "/public/images/:path*" },
-    { "source": "/icons/:path*", "destination": "/public/icons/:path*" }
+    {
+      "source": "/",
+      "destination": "/pages/index.html"
+    },
+    {
+      "source": "/index.html",
+      "destination": "/pages/index.html"
+    },
+    {
+      "source": "/projects.html",
+      "destination": "/pages/projects.html"
+    },
+    {
+      "source": "/hire.html",
+      "destination": "/pages/hire.html"
+    },
+    {
+      "source": "/case-study.html",
+      "destination": "/pages/case-study.html"
+    },
+    {
+      "source": "/case-study-nanotech.html",
+      "destination": "/pages/case-study-nanotech.html"
+    },
+    {
+      "source": "/admin.html",
+      "destination": "/pages/admin.html"
+    },
+    {
+      "source": "/learn.html",
+      "destination": "/pages/learn.html"
+    },
+    {
+      "source": "/manifest.json",
+      "destination": "/public/manifest.json"
+    },
+    {
+      "source": "/robots.txt",
+      "destination": "/public/robots.txt"
+    },
+    {
+      "source": "/offline.html",
+      "destination": "/public/offline.html"
+    },
+    {
+      "source": "/images/:path*",
+      "destination": "/public/images/:path*"
+    },
+    {
+      "source": "/icons/:path*",
+      "destination": "/public/icons/:path*"
+    }
   ]
 }
