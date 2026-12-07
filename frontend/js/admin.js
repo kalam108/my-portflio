@@ -101,6 +101,27 @@ const CATEGORY = [
   ["app college", "App + College"]
 ];
 
+const HACK_TOPICS = [
+  ["Open theme", "Open theme"],
+  ["AI", "AI"],
+  ["Education", "Education"],
+  ["Agriculture", "Agriculture"],
+  ["Health", "Health"],
+  ["FinTech", "FinTech"],
+  ["Smart City", "Smart City"],
+  ["Environment", "Environment"],
+  ["Tourism", "Tourism"],
+  ["Social Good", "Social Good"]
+];
+const HACK_RESULTS = [
+  ["participant", "⭐ Participant"],
+  ["winner", "🏆 Winner"],
+  ["runner_up", "🥈 Runner-up"],
+  ["third", "🥉 3rd place"],
+  ["top10", "🎖️ Top 10"]
+];
+const HACK_RESULT_NAME = Object.fromEntries(HACK_RESULTS);
+
 const SECTIONS = {
   dashboard: { label: "Dashboard" },
   profile: {
@@ -228,6 +249,36 @@ const SECTIONS = {
       { k: "published", label: "Show on website", type: "check" }
     ]
   },
+  hackathons: {
+    label: "Hackathons",
+    title: "name",
+    addLabel: "Add another hackathon",
+    empty: { name: "", organizer: "", topic: "Open theme", problem: "", place: "", event_date: "", duration: "", team_name: "", team_size: 1, role: "", project_name: "", what_built: "", tools: [], result: "participant", prize: "", photos: [], certificate_url: "", github_url: "", demo_url: "", slides_url: "", video_url: "", published: true },
+    fields: [
+      { k: "name", label: "Hackathon name", req: true, group: "1 · About the hackathon" },
+      { k: "organizer", label: "Organizer", help: "Who ran it — e.g. Purbanchal University IT Club" },
+      { k: "topic", label: "Topic / Theme", type: "select", options: HACK_TOPICS },
+      { k: "place", label: "Where", help: "City or college — or write Online" },
+      { k: "event_date", label: "Date", type: "date" },
+      { k: "duration", label: "How long", help: "e.g. 24 h, 36 h, 2 days" },
+      { k: "problem", label: "Problem statement", type: "textarea", rows: 3, wide: true, help: "Which problem did you have to solve?" },
+      { k: "team_name", label: "Team name", group: "2 · My team", help: "Write Solo if you were alone" },
+      { k: "team_size", label: "Team size", type: "number", max: 20 },
+      { k: "role", label: "My role", help: "e.g. Team Lead · Frontend · Presentation" },
+      { k: "project_name", label: "Project name", group: "3 · What we built" },
+      { k: "tools", label: "Tools & technology", type: "tags", help: "Separate with commas: Flutter, Firebase, Figma" },
+      { k: "what_built", label: "What it does (2–3 lines)", type: "textarea", rows: 3, wide: true },
+      { k: "result", label: "Result", type: "select", group: "4 · Result", options: HACK_RESULTS },
+      { k: "prize", label: "Prize (optional)", help: "e.g. Rs 25,000 + internship interview" },
+      { k: "photos", label: "Photos (up to 8)", type: "photos", bucket: "portfolio-images", wide: true, group: "5 · Photos, certificate & links", help: "The first photo is the cover. JPG, PNG or WebP · 5 MB each." },
+      { k: "certificate_url", label: "Certificate (photo or PDF)", type: "file", bucket: "certificates", help: "Hide any ID number before uploading." },
+      { k: "github_url", label: "GitHub link", help: "https://github.com/…" },
+      { k: "demo_url", label: "Live demo link", help: "https://…" },
+      { k: "slides_url", label: "Slides (PPT / Google Slides) link", help: "https://…" },
+      { k: "video_url", label: "Demo video (YouTube) link", help: "https://youtu.be/…" },
+      { k: "published", label: "Show on website", type: "check" }
+    ]
+  },
   study: { label: "Study Notes", custom: true },
   students: { label: "Students", custom: true },
   video_courses: { label: "Video lessons", custom: true },
@@ -235,8 +286,9 @@ const SECTIONS = {
   messages: { label: "Messages", inbox: true }
 };
 
-const ORDER = ["dashboard", "profile", "skills", "education", "courses", "projects", "case_studies", "gallery", "study", "students", "video_courses", "website_requests", "messages"];
+const ORDER = ["dashboard", "profile", "skills", "education", "courses", "projects", "case_studies", "gallery", "hackathons", "study", "students", "video_courses", "website_requests", "messages"];
 let current = "dashboard";
+let hackOn = true;
 const counts = { newRequests: 0, unreadMessages: 0, portalPending: 0 };
 let rows = [];
 const listFilter = {};
@@ -325,6 +377,10 @@ async function showSection(key, opts) {
     if (key === "video_courses") return await showPortalCourses({ api, content, toast });
     if (cfg.inbox) return await showInbox(key);
     if (cfg.single) return showForm(key, await api("/api/admin?table=" + key), true);
+    if (key === "hackathons") {
+      const prof = await api("/api/admin?table=profile").catch(() => ({}));
+      hackOn = !(prof && prof.hackathons_enabled === false);
+    }
     rows = await api("/api/admin?table=" + key);
     if (opts.add) return key === "gallery" ? showList(key) : showForm(key, Object.assign({}, cfg.empty), false);
     return showList(key);
@@ -543,7 +599,23 @@ const CARDS = {
         )
         .join("") +
       "</div>"
-      : '<div class="photo-grid"><div class="photo-empty">Empty</div><div class="photo-empty">Empty</div><div class="photo-empty">Empty</div><div class="photo-empty">Empty</div></div>')
+      : '<div class="photo-grid"><div class="photo-empty">Empty</div><div class="photo-empty">Empty</div><div class="photo-empty">Empty</div><div class="photo-empty">Empty</div></div>'),
+  hackathons: () =>
+    '<div class="grid-cards">' +
+    rows
+      .map((r, i) => {
+        const cover = safeLink((r.photos || [])[0]);
+        return (
+          `<article class="card proj-card"><div class="proj-thumb" style="background:#ede9fe">` +
+          (cover ? `<img src="${esc(cover)}" alt="">` : '<span aria-hidden="true">🏆</span>') +
+          `</div><div class="proj-body"><b>${esc(r.name)}</b>` +
+          `<span class="muted">${esc(r.topic || "")}${r.event_date ? " · " + esc(r.event_date) : ""}${r.place ? " · " + esc(r.place) : ""}</span>` +
+          `<div class="tags"><span class="tag tag-purple">${esc(HACK_RESULT_NAME[r.result] || "⭐ Participant")}</span>${(r.photos || []).length ? `<span class="tag tag-grey">📷 ${(r.photos || []).length}</span>` : ""}${hiddenTag(r)}</div>` +
+          `<div class="card-actions">${moveBtns(i)}${editDel(i)}</div></div></article>`
+        );
+      })
+      .join("") +
+    "</div>"
 };
 
 function bindGalleryUpload() {
@@ -583,7 +655,27 @@ function showList(key) {
   const cfg = SECTIONS[key];
   const head = key === "gallery" ? "" : `<div class="bar"><span class="muted">${rows.length} item${rows.length === 1 ? "" : "s"}</span><button type="button" class="btn" id="addBtn">+ ${esc(cfg.addLabel)}</button></div>`;
   const body = !rows.length && key !== "gallery" ? `<div class="card empty">Nothing here yet. Press “+ ${esc(cfg.addLabel)}”.</div>` : CARDS[key]();
-  content().innerHTML = head + body;
+  // Hackathons: one switch to show / hide the whole section on Home
+  const hackSwitch =
+    key === "hackathons"
+      ? `<div class="card study-switch-row" style="margin-bottom:12px"><div><b>Show Hackathons on my site</b><p class="muted" style="margin:4px 0 0">${
+          hackOn ? "ON — the section shows on the home page." : "OFF — the section is hidden on the home page."
+        }</p></div><label class="toggle"><input type="checkbox" id="hackOn"${hackOn ? " checked" : ""}><span aria-hidden="true"></span><span class="sr-only">Show Hackathons on my site</span></label></div>`
+      : "";
+  content().innerHTML = hackSwitch + head + body;
+  if ($("#hackOn")) {
+    $("#hackOn").onchange = async (e) => {
+      try {
+        await api("/api/admin?table=profile", "PATCH", { hackathons_enabled: e.target.checked });
+        hackOn = e.target.checked;
+        toast(hackOn ? "Hackathons are ON" : "Hackathons are hidden");
+        showList(key);
+      } catch (err) {
+        e.target.checked = !e.target.checked;
+        toast(/hackathons_enabled/i.test(err.message) ? "Run database/migrations/012_hackathons.sql in Supabase first." : err.message, true);
+      }
+    };
+  }
 
   if ($("#addBtn")) $("#addBtn").onclick = () => showForm(key, Object.assign({}, cfg.empty), false);
   if (key === "gallery") bindGalleryUpload();
@@ -629,6 +721,10 @@ function showList(key) {
   };
 }
 
+function photoThumb(id, u, n) {
+  return `<span class="photo-thumb"><img src="${esc(u)}" alt="">${n === 0 ? '<b class="photo-cover">Cover</b>' : ""}<button type="button" class="photo-x" data-photo-del="${id}" data-n="${n}" aria-label="Remove photo">✕</button></span>`;
+}
+
 function fieldHtml(f, v) {
   const id = "f_" + f.k;
   const help = f.help ? `<small>${esc(f.help)}</small>` : "";
@@ -643,7 +739,15 @@ function fieldHtml(f, v) {
   else if (f.type === "number") input = `<input type="number" id="${id}" min="0" max="${f.max || 100}" value="${esc(v == null ? 0 : v)}">`;
   else if (f.type === "select") input = `<select id="${id}">${f.options.map((o) => `<option value="${esc(o[0])}"${o[0] === v ? " selected" : ""}>${esc(o[1])}</option>`).join("")}</select>`;
   else if (f.type === "tags") input = `<input type="text" id="${id}" value="${esc(Array.isArray(v) ? v.join(", ") : v || "")}">`;
-  else if (f.type === "color") input = `<input type="color" class="color" id="${id}" value="${esc(/^#[0-9a-f]{6}$/i.test(v) ? v : "#ede9fe")}">`;
+  else if (f.type === "date") input = `<input type="date" id="${id}" value="${esc(v ? String(v).slice(0, 10) : "")}">`;
+  else if (f.type === "photos") {
+    const list = (Array.isArray(v) ? v : []).map(safeLink).filter(Boolean);
+    input =
+      `<span class="photos-box" data-photos="${id}"><input type="hidden" id="${id}" value="${esc(JSON.stringify(list))}">` +
+      `<span class="photos-list">${list.map((u, n) => photoThumb(id, u, n)).join("")}</span>` +
+      `<label class="photos-add"${list.length >= 8 ? " hidden" : ""}>+ Photos<input type="file" multiple accept="image/jpeg,image/png,image/webp" data-photos-for="${id}" data-bucket="${f.bucket}"></label>` +
+      `<span class="muted" data-status="${id}"></span></span>`;
+  } else if (f.type === "color") input = `<input type="color" class="color" id="${id}" value="${esc(/^#[0-9a-f]{6}$/i.test(v) ? v : "#ede9fe")}">`;
   else if (f.type === "file") {
     const link = safeLink(v);
     const preview = link ? (/\.pdf($|\?)/i.test(link) ? `<a href="${esc(link)}" target="_blank" rel="noopener">PDF ↗</a>` : `<span class="file-preview"><img src="${esc(link)}" alt=""></span>`) : "";
@@ -671,8 +775,48 @@ function showForm(key, row, single) {
   const form = $("#editForm");
   if ($("#cancelBtn")) $("#cancelBtn").onclick = () => showSection(key, {});
 
+  const redrawPhotos = (id) => {
+    const hidden = $("#" + id);
+    const list = JSON.parse(hidden.value || "[]");
+    const box = hidden.closest(".photos-box");
+    box.querySelector(".photos-list").innerHTML = list.map((u, n) => photoThumb(id, u, n)).join("");
+    box.querySelector(".photos-add").hidden = list.length >= 8;
+  };
+
   form.addEventListener("change", async (e) => {
     const input = e.target;
+    // several photos at once (Hackathons)
+    if (input.dataset && input.dataset.photosFor && input.files && input.files.length) {
+      const id = input.dataset.photosFor;
+      const hidden = $("#" + id);
+      const status = $(`[data-status="${id}"]`);
+      const files = Array.from(input.files);
+      uploading++;
+      $("#saveBtn").disabled = true;
+      let done = 0;
+      for (const file of files) {
+        const list = JSON.parse(hidden.value || "[]");
+        if (list.length >= 8) {
+          $("#formError").textContent = "Only 8 photos — remove one to add another.";
+          break;
+        }
+        status.textContent = `Uploading ${done + 1} of ${files.length}…`;
+        try {
+          const u = await uploadFile(file, input.dataset.bucket);
+          list.push(u);
+          hidden.value = JSON.stringify(list);
+          redrawPhotos(id);
+          done++;
+        } catch (err) {
+          $("#formError").textContent = file.name + ": " + err.message;
+        }
+      }
+      status.textContent = done ? `Uploaded ${done} ✓` : "";
+      input.value = "";
+      uploading--;
+      if (!uploading) $("#saveBtn").disabled = false;
+      return;
+    }
     if (input.type !== "file" || !input.files || !input.files[0]) return;
     const target = $("#" + input.dataset.for);
     const status = $(`[data-status="${input.dataset.for}"]`);
@@ -702,6 +846,15 @@ function showForm(key, row, single) {
   });
 
   form.addEventListener("click", (e) => {
+    const px = e.target.closest("[data-photo-del]");
+    if (px) {
+      const hidden = $("#" + px.dataset.photoDel);
+      const list = JSON.parse(hidden.value || "[]");
+      list.splice(Number(px.dataset.n), 1);
+      hidden.value = JSON.stringify(list);
+      redrawPhotos(px.dataset.photoDel);
+      return;
+    }
     const c = e.target.closest("[data-clear]");
     if (!c) return;
     $("#" + c.dataset.clear).value = "";
@@ -723,7 +876,9 @@ function showForm(key, row, single) {
             ? Number(el.value)
             : f.type === "tags"
               ? el.value.split(",").map((s) => s.trim()).filter(Boolean)
-              : el.value.trim();
+              : f.type === "photos"
+                ? JSON.parse(el.value || "[]")
+                : el.value.trim();
       if (f.req && (v === "" || (Array.isArray(v) && !v.length))) {
         $("#formError").textContent = `“${f.label}” is required.`;
         if (el.focus) el.focus();

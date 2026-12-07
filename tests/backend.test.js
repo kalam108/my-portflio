@@ -585,6 +585,7 @@ test("Student Portal: YouTube parser, lesson access, student blocked on admin, d
   const paidCourseId = "aaaaaaaa-0000-4000-8000-000000000002";
   const previewLessonId = "bbbbbbbb-0000-4000-8000-000000000001";
   const paidLessonId = "bbbbbbbb-0000-4000-8000-000000000002";
+  const otherLessonId = "bbbbbbbb-0000-4000-8000-000000000003";
 
   const courses = {
     [freeCourseId]: { id: freeCourseId, slug: "free-c", title: "Free Course", price: 0, access_days: 180, published: true },
@@ -592,7 +593,9 @@ test("Student Portal: YouTube parser, lesson access, student blocked on admin, d
   };
   const lessons = {
     [previewLessonId]: { id: previewLessonId, course_id: paidCourseId, chapter_id: null, title: "Intro", kind: "video", youtube_id: "dQw4w9WgXcQ", file_path: "", duration_sec: 120, free_preview: true },
-    [paidLessonId]: { id: paidLessonId, course_id: paidCourseId, chapter_id: null, title: "Full Lesson", kind: "video", youtube_id: "ERCMXc8x7mc", file_path: "", duration_sec: 600, free_preview: false }
+    [paidLessonId]: { id: paidLessonId, course_id: paidCourseId, chapter_id: null, title: "Full Lesson", kind: "video", youtube_id: "ERCMXc8x7mc", file_path: "", duration_sec: 600, free_preview: false },
+    // someone else's public YouTube video inside the paid course
+    [otherLessonId]: { id: otherLessonId, course_id: paidCourseId, chapter_id: null, title: "Python part 1", kind: "video", youtube_id: "kqtD5dpn9C8", file_path: "", duration_sec: 900, free_preview: false, source: "other", channel_name: "Some Channel", channel_url: "https://www.youtube.com/@somechannel" }
   };
 
   let enrollments = [];
@@ -692,6 +695,20 @@ test("Student Portal: YouTube parser, lesson access, student blocked on admin, d
     await learnHandler(makeReq({ method: "GET", url: `/api/learn?action=lesson&lesson_id=${previewLessonId}` }), noLoginRes);
     assert.equal(noLoginRes.statusCode, 401);
 
+    // 5a-2) another channel's public video → 200 without log in, with channel credit
+    const otherRes = makeRes();
+    await learnHandler(makeReq({ method: "GET", url: `/api/learn?action=lesson&lesson_id=${otherLessonId}` }), otherRes);
+    assert.equal(otherRes.statusCode, 200);
+    assert.equal(otherRes.json().source, "other");
+    assert.equal(otherRes.json().youtube_id, "kqtD5dpn9C8");
+    assert.equal(otherRes.json().channel_name, "Some Channel");
+
+    // 5a-3) my own paid lesson without log in → 401 (never the YouTube ID)
+    const ownNoLogin = makeRes();
+    await learnHandler(makeReq({ method: "GET", url: `/api/learn?action=lesson&lesson_id=${paidLessonId}` }), ownNoLogin);
+    assert.equal(ownNoLogin.statusCode, 401);
+    assert.ok(!JSON.stringify(ownNoLogin.json() || {}).includes("ERCMXc8x7mc"));
+
     // 5b) logged in, not enrolled: paid lesson → 403; free_preview → 200
     const lockedRes = makeRes();
     await learnHandler(makeReq({ method: "GET", url: `/api/learn?action=lesson&lesson_id=${paidLessonId}`, headers: { authorization: "Bearer student-jwt", "x-device": dev1 } }), lockedRes);
@@ -775,6 +792,44 @@ test("BCA notes files keep a Unit number (1–20 or empty) and the catalog sends
     assert.equal(sem3.files[0].unit, 1);
     assert.equal(sem3.files[0].file_path, undefined, "file paths never go to the website");
     assert.ok(asked.some((u) => u.includes("study_files?select=") && u.includes("unit")));
+  } finally {
+    global.fetch = origFetch;
+  }
+});
+
+test("Hackathons: Admin fields are cleaned, and Home gets them only when switched on", async () => {
+  const { ADMIN_TABLES, cleanAdminFields } = require("../backend/middleware/validation");
+  const row = cleanAdminFields(
+    ADMIN_TABLES.hackathons,
+    { name: "Koshi Hack", topic: "", event_date: "2026-11-14", team_size: "99", tools: "Flutter, Firebase", result: "hacker", photos: ["https://x.supabase.co/a.jpg"] },
+    true
+  );
+  assert.equal(row.topic, "Open theme");
+  assert.equal(row.team_size, 20);
+  assert.deepEqual(row.tools, ["Flutter", "Firebase"]);
+  assert.equal(row.result, "participant");
+  assert.deepEqual(row.photos, ["https://x.supabase.co/a.jpg"]);
+  assert.throws(() => cleanAdminFields(ADMIN_TABLES.hackathons, { name: "X", photos: ["javascript:alert(1)"] }, true), /https:\/\//);
+  assert.throws(() => cleanAdminFields(ADMIN_TABLES.hackathons, { name: "X", event_date: "14/11/2026" }, true), /Date/);
+  assert.throws(() => cleanAdminFields(ADMIN_TABLES.hackathons, { organizer: "only" }, true), /name/);
+
+  process.env.PORTFOLIO_SUPABASE_URL = "https://mock.supabase.co";
+  process.env.PORTFOLIO_SERVICE_ROLE_KEY = "service-role-key";
+  const content = require("../backend/services/content.service");
+  const origFetch = global.fetch;
+  let on = true;
+  global.fetch = async (url) => {
+    const u = String(url);
+    const json = (d) => new Response(JSON.stringify(d), { status: 200 });
+    if (u.includes("profile?select=hackathons_enabled")) return json([{ hackathons_enabled: on }]);
+    if (u.includes("/hackathons?")) return json([{ id: "h1", name: "Koshi Hack", result: "winner", tools: [], photos: [] }]);
+    if (u.includes("profile?")) return json([{ name: "Kalam" }]);
+    return json([]);
+  };
+  try {
+    assert.equal((await content.getPublicContent()).hackathons.length, 1);
+    on = false;
+    assert.equal((await content.getPublicContent()).hackathons.length, 0);
   } finally {
     global.fetch = origFetch;
   }

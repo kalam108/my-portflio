@@ -443,26 +443,66 @@ async function getMe(req) {
   return buildMePayload(ctx.student, ctx.deviceHash, s);
 }
 
+// Columns added by migration 011. Before it is run, the page still works without them.
+const COURSE_EXTRA = ",tagline,old_price,starts_on";
+const LESSON_EXTRA = ",source,channel_name,channel_url";
+async function dbTry(withExtra, withoutExtra) {
+  try {
+    return await db(withExtra);
+  } catch {
+    return db(withoutExtra);
+  }
+}
+
+// "other" = someone else's public YouTube video: anyone can watch it, it is never sold
+function isOtherVideo(l) {
+  return Boolean(l) && l.source === "other" && l.kind === "video";
+}
+
+// a course made only of other channels' videos is always Free
+function coursePrice(course, lessons) {
+  const ls = lessons || [];
+  if (ls.length && ls.every(isOtherVideo)) return 0;
+  return Math.max(0, Number(course.price || 0));
+}
+
 async function getCatalog() {
   const settings = await getSettings();
   if (!settings.enabled) {
     return { enabled: false, courses: [], semesters: [] };
   }
-  const [courses, chapters, lessons, subjects, files] = await Promise.all([
-    db("learn_courses?select=id,slug,title,description,cover_url,price,access_days,sort&published=is.true&order=sort.asc,created_at.asc"),
+  const courseCols = "id,slug,title,description,cover_url,price,access_days,sort";
+  const lessonCols = "id,course_id,chapter_id,title,kind,duration_sec,free_preview,sort";
+  const [courses, chapters, lessons, subjects, files, faq, prof, studyRows] = await Promise.all([
+    dbTry(
+      `learn_courses?select=${courseCols}${COURSE_EXTRA}&published=is.true&order=sort.asc,created_at.asc`,
+      `learn_courses?select=${courseCols}&published=is.true&order=sort.asc,created_at.asc`
+    ),
     db("course_chapters?select=id,course_id,title,sort&order=sort.asc,created_at.asc"),
     // NEVER select youtube_id or file_path in the public catalog
-    db("course_lessons?select=id,course_id,chapter_id,title,kind,duration_sec,free_preview,sort&order=sort.asc,created_at.asc"),
+    dbTry(
+      `course_lessons?select=${lessonCols}${LESSON_EXTRA}&order=sort.asc,created_at.asc`,
+      `course_lessons?select=${lessonCols}&order=sort.asc,created_at.asc`
+    ),
     db("study_subjects?select=id,semester,name&published=is.true&order=semester.asc,sort.asc").catch(() => []),
-    db("study_files?select=id,semester&published=is.true").catch(() => [])
+    db("study_files?select=id,semester&published=is.true").catch(() => []),
+    db("learn_faq?select=id,question,answer&published=is.true&order=sort.asc,created_at.asc").catch(() => []),
+    db("profile?select=whatsapp,phone&limit=1").catch(() => []),
+    db("study_settings?select=enabled&id=eq.1").catch(() => [])
   ]);
 
   const safeCourses = (courses || []).map((c) => {
     const ch = (chapters || []).filter((x) => x.course_id === c.id);
     const ls = (lessons || []).filter((x) => x.course_id === c.id);
     const totalDuration = ls.reduce((sum, x) => sum + Number(x.duration_sec || 0), 0);
+    const price = coursePrice(c, ls);
     return {
       ...c,
+      price,
+      old_price: price && Number(c.old_price || 0) > price ? Number(c.old_price) : 0,
+      tagline: c.tagline || "",
+      starts_on: c.starts_on || null,
+      public_count: ls.filter(isOtherVideo).length,
       lesson_count: ls.length,
       total_duration_sec: totalDuration,
       chapters: ch.map((chap) => ({
@@ -479,7 +519,30 @@ async function getCatalog() {
     files_count: (files || []).filter((f) => f.semester === n).length
   }));
 
-  return { enabled: true, courses: safeCourses, semesters };
+  const courseIds = new Set(safeCourses.map((c) => c.id));
+  const shown = (lessons || []).filter((l) => courseIds.has(l.course_id));
+  const p = (prof && prof[0]) || {};
+  const wa = String(p.whatsapp || p.phone || "").replace(/[^\d]/g, "").slice(0, 15);
+  return {
+    enabled: true,
+    courses: safeCourses,
+    semesters,
+    // numbers for the boxes on the Learn page — counted from real courses, never made up
+    stats: {
+      courses: safeCourses.length,
+      lessons: shown.length,
+      total_duration_sec: shown.reduce((sum, x) => sum + Number(x.duration_sec || 0), 0),
+      free_videos: shown.filter(isOtherVideo).length
+    },
+    faq: (faq || []).map((f) => ({ id: f.id, question: f.question, answer: f.answer })),
+    // BCA Notes card: only when Notes are switched on in Admin and at least one file is there
+    notes: {
+      enabled: Boolean(studyRows && studyRows[0] && studyRows[0].enabled) && (files || []).length > 0,
+      files: (files || []).length,
+      semesters: semesters.filter((s) => s.files_count > 0).map((s) => s.semester)
+    },
+    whatsapp: wa.length >= 7 ? wa : ""
+  };
 }
 
 async function getCourse(slug, req) {
@@ -487,14 +550,19 @@ async function getCourse(slug, req) {
   const clean = String(slug || "").trim();
   if (!clean) throw httpError(400, "Course not specified.");
   const col = /^[0-9a-f-]{36}$/i.test(clean) ? "id" : "slug";
-  const rows = await db(`learn_courses?select=id,slug,title,description,cover_url,price,access_days,published&${col}=eq.${encodeURIComponent(clean)}&published=is.true&limit=1`);
+  const cCols = "id,slug,title,description,cover_url,price,access_days,published";
+  const cWhere = `${col}=eq.${encodeURIComponent(clean)}&published=is.true&limit=1`;
+  const rows = await dbTry(`learn_courses?select=${cCols}${COURSE_EXTRA}&${cWhere}`, `learn_courses?select=${cCols}&${cWhere}`);
   const course = rows && rows[0];
   if (!course) throw httpError(404, "Course not found.");
 
   const [chapters, lessons] = await Promise.all([
     db(`course_chapters?select=id,course_id,title,sort&course_id=eq.${course.id}&order=sort.asc,created_at.asc`),
-    // NO youtube_id or file_path returned here
-    db(`course_lessons?select=id,course_id,chapter_id,title,kind,duration_sec,free_preview,sort&course_id=eq.${course.id}&order=sort.asc,created_at.asc`)
+    // NO youtube_id or file_path returned here (channel name/link of an "other" video is public credit)
+    dbTry(
+      `course_lessons?select=id,course_id,chapter_id,title,kind,duration_sec,free_preview,sort${LESSON_EXTRA}&course_id=eq.${course.id}&order=sort.asc,created_at.asc`,
+      `course_lessons?select=id,course_id,chapter_id,title,kind,duration_sec,free_preview,sort&course_id=eq.${course.id}&order=sort.asc,created_at.asc`
+    )
   ]);
 
   let enrollment = null;
@@ -513,6 +581,10 @@ async function getCourse(slug, req) {
   return {
     course: {
       ...course,
+      price: coursePrice(course, lessons),
+      old_price: coursePrice(course, lessons) && Number(course.old_price || 0) > coursePrice(course, lessons) ? Number(course.old_price) : 0,
+      tagline: course.tagline || "",
+      starts_on: course.starts_on || null,
       lesson_count: (lessons || []).length,
       total_duration_sec: (lessons || []).reduce((sum, x) => sum + Number(x.duration_sec || 0), 0),
       chapters: (chapters || []).map((ch) => ({
@@ -687,6 +759,36 @@ async function getLesson(student, courseKey, lessonId) {
     if (!cRows || !cRows[0] || !cRows[0].published) throw httpError(404, "Course not available.");
   }
 
+  // someone else's public YouTube video: anyone can watch it, no log in needed
+  if (isOtherVideo(lesson)) {
+    let prog = null;
+    if (student) {
+      const pr = await db(
+        `lesson_progress?select=completed_at,position_sec&student_id=eq.${encodeURIComponent(student.id)}&lesson_id=eq.${lid}&limit=1`
+      ).catch(() => []);
+      prog = pr && pr[0];
+    }
+    return {
+      id: lesson.id,
+      course_id: lesson.course_id,
+      chapter_id: lesson.chapter_id,
+      title: lesson.title,
+      kind: "video",
+      source: "other",
+      channel_name: lesson.channel_name || "",
+      channel_url: lesson.channel_url || "",
+      duration_sec: lesson.duration_sec,
+      free_preview: true,
+      position_sec: Number((prog && prog.position_sec) || 0),
+      completed: Boolean(prog && prog.completed_at),
+      youtube_id: lesson.youtube_id,
+      file_url: ""
+    };
+  }
+
+  // my own videos and files: log in first
+  if (!student) throw httpError(401, "Log in to watch this lesson.");
+
   if (!lesson.free_preview) {
     const enrRows = await db(
       `enrollments?select=id,status,expires_at&student_id=eq.${encodeURIComponent(student.id)}&item_type=eq.course&course_id=eq.${lesson.course_id}&limit=1`
@@ -706,6 +808,7 @@ async function getLesson(student, courseKey, lessonId) {
     chapter_id: lesson.chapter_id,
     title: lesson.title,
     kind: lesson.kind,
+    source: "own",
     duration_sec: lesson.duration_sec,
     free_preview: Boolean(lesson.free_preview),
     position_sec: Number((prog && prog.position_sec) || 0),
@@ -1034,6 +1137,14 @@ async function adminPortal(action, q, b) {
       published: Boolean(b.published),
       sort: Number.isFinite(Number(b.sort)) ? Math.floor(Number(b.sort)) : 0
     };
+    // migration 011 fields (only sent by the new Admin form)
+    if (b.tagline !== undefined) fields.tagline = str(b.tagline, 160);
+    if (b.old_price !== undefined) fields.old_price = Math.max(0, Math.floor(Number(b.old_price || 0)));
+    if (b.starts_on !== undefined) {
+      const d = String(b.starts_on || "").trim();
+      if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) throw httpError(400, "Start date must look like 2026-12-10.");
+      fields.starts_on = d || null;
+    }
     if (b.id) {
       const rows = await db(`learn_courses?id=eq.${uuid(b.id)}`, { method: "PATCH", body: fields, prefer: "return=representation" });
       if (!rows || !rows.length) throw httpError(404, "Course not found.");
@@ -1083,6 +1194,18 @@ async function adminPortal(action, q, b) {
     const title = str(b.title, 180);
     if (!title) throw httpError(400, "Lesson title is required.");
     const kind = b.kind === "pdf" ? "pdf" : "video";
+    const source = b.source === "other" ? "other" : "own";
+    if (source === "other" && kind !== "video") throw httpError(400, "Other channel lessons must be YouTube videos.");
+    let channelName = "";
+    let channelUrl = "";
+    if (source === "other") {
+      channelName = str(b.channel_name, 100);
+      if (!channelName) throw httpError(400, "Write the channel name — it is shown as credit under the video.");
+      channelUrl = str(b.channel_url, 300);
+      if (channelUrl && !/^https:\/\/(www\.|m\.)?youtube\.com\/[^\s"'<>]+$/i.test(channelUrl)) {
+        throw httpError(400, "Channel link must be a https://www.youtube.com/... link.");
+      }
+    }
     let youtubeId = "";
     let filePath = "";
     if (kind === "video") {
@@ -1101,9 +1224,15 @@ async function adminPortal(action, q, b) {
       youtube_id: youtubeId,
       file_path: filePath,
       duration_sec: Math.max(0, Math.floor(Number(b.duration_sec || 0))),
-      free_preview: Boolean(b.free_preview),
+      // another channel's video is always free and public
+      free_preview: source === "other" ? true : Boolean(b.free_preview),
       sort: Number.isFinite(Number(b.sort)) ? Math.floor(Number(b.sort)) : 0
     };
+    if (b.source !== undefined) {
+      fields.source = source;
+      fields.channel_name = channelName;
+      fields.channel_url = channelUrl;
+    }
     if (b.id) {
       const rows = await db(`course_lessons?id=eq.${uuid(b.id)}`, { method: "PATCH", body: fields, prefer: "return=representation" });
       return rows[0];
@@ -1122,7 +1251,7 @@ async function adminPortal(action, q, b) {
   }
 
   if (action === "reorder") {
-    const table = ["course_lessons", "course_chapters", "learn_courses"].includes(b.table) ? b.table : "";
+    const table = ["course_lessons", "course_chapters", "learn_courses", "learn_faq"].includes(b.table) ? b.table : "";
     if (!table) throw httpError(400, "Bad table.");
     const ids = Array.isArray(b.ids) ? b.ids : [];
     for (let i = 0; i < ids.length; i++) {
@@ -1152,10 +1281,44 @@ async function adminPortal(action, q, b) {
         return { found: false, id, error: "Video not found — is it Private? Set it to Unlisted" };
       }
       const data = await r.json().catch(() => ({}));
-      return { found: true, id, title: data.title || "" };
+      const authorUrl = String(data.author_url || "");
+      return {
+        found: true,
+        id,
+        title: data.title || "",
+        channel_name: String(data.author_name || "").slice(0, 100),
+        channel_url: /^https:\/\/(www\.)?youtube\.com\//i.test(authorUrl) ? authorUrl.slice(0, 300) : ""
+      };
     } catch {
       return { found: false, id, error: "Video not found — is it Private? Set it to Unlisted" };
     }
+  }
+
+  // FAQ on the Learn page (needs migration 011)
+  if (action === "faqs") {
+    return db("learn_faq?select=*&order=sort.asc,created_at.asc");
+  }
+  if (action === "save-faq") {
+    const question = str(b.question, 200);
+    const answer = str(b.answer, 1500);
+    if (!question || !answer) throw httpError(400, "Write both the question and the answer.");
+    const fields = {
+      question,
+      answer,
+      published: b.published === undefined ? true : Boolean(b.published),
+      sort: Number.isFinite(Number(b.sort)) ? Math.floor(Number(b.sort)) : 0
+    };
+    if (b.id) {
+      const rows = await db(`learn_faq?id=eq.${uuid(b.id)}`, { method: "PATCH", body: fields, prefer: "return=representation" });
+      if (!rows || !rows.length) throw httpError(404, "Question not found.");
+      return rows[0];
+    }
+    const rows = await db("learn_faq", { method: "POST", body: fields, prefer: "return=representation" });
+    return rows[0];
+  }
+  if (action === "delete-faq") {
+    await db(`learn_faq?id=eq.${uuid(b.id || q.id)}`, { method: "DELETE" });
+    return { ok: true };
   }
 
   throw httpError(400, "Unknown portal action.");
@@ -1165,6 +1328,7 @@ module.exports = {
   parseYoutubeId,
   hashDevice,
   requireStudent,
+  optionalStudent,
   signup,
   login,
   adoptOAuth,

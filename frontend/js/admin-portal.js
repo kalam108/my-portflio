@@ -7,7 +7,7 @@
 import { escapeHtml as esc, sanitizeUrl } from "./components/utils.js";
 
 const stView = { chip: "requests", filter: "waiting", grantFor: null, qrBusy: false };
-const csView = { courseId: "", newCourse: false, editLessonId: "", newChapter: false, ytStatus: "" };
+const csView = { courseId: "", newCourse: false, editLessonId: "", newChapter: false, ytStatus: "", source: "", channelName: "", channelUrl: "", editFaqId: "" };
 
 const MAX_COURSE_BYTES = 20 * 1024 * 1024;
 const MAX_IMG_BYTES = 5 * 1024 * 1024;
@@ -375,6 +375,13 @@ export async function showPortalCourses(ctx) {
   }
 
   const courses = data.courses || [];
+  // FAQ on the Learn page (needs migration 011 — before that, the box says so)
+  let faqs = null;
+  try {
+    faqs = await api("/api/admin?portal=faqs");
+  } catch {
+    faqs = null;
+  }
   if (!csView.newCourse && !courses.some((c) => c.id === csView.courseId)) {
     csView.courseId = courses[0] ? courses[0].id : "";
   }
@@ -396,6 +403,9 @@ export async function showPortalCourses(ctx) {
     `<label>URL slug<input type="text" id="cmSlug" value="${esc(active ? active.slug : "")}" maxlength="80" placeholder="auto-generated if blank"></label>` +
     `<label>Price (Rs, 0 = Free)<input type="number" id="cmPrice" min="0" value="${active ? Number(active.price || 0) : 0}"></label>` +
     `<label>Access for<select id="cmDays"><option value="180"${!active || active.access_days === 180 ? " selected" : ""}>6 months (180 days)</option><option value="365"${active?.access_days === 365 ? " selected" : ""}>1 year (365 days)</option><option value="0"${active?.access_days === 0 ? " selected" : ""}>No end date</option></select></label>` +
+    `<label class="wide">One line about the course (shows on the card)<input type="text" id="cmTag" value="${esc(active ? active.tagline || "" : "")}" maxlength="160" placeholder="e.g. Build and publish your own website step by step"></label>` +
+    `<label>Old price (Rs, shows as cut — optional)<input type="number" id="cmOld" min="0" value="${active && active.old_price ? Number(active.old_price) : ""}" placeholder="e.g. 2500"></label>` +
+    `<label>Batch starts on (optional)<input type="date" id="cmStart" value="${esc(active && active.starts_on ? String(active.starts_on).slice(0, 10) : "")}"></label>` +
     `<label class="wide">Description<textarea id="cmDesc" rows="3" maxlength="3000">${esc(active ? active.description : "")}</textarea></label>` +
     `<div class="wide"><label>Cover photo<div class="file-box">${sanitizeUrl(active?.cover_url) ? `<span class="file-preview"><img src="${esc(sanitizeUrl(active.cover_url))}" alt=""></span>` : ""
     }<input type="file" id="cmCover" accept="image/jpeg,image/png,image/webp"><small>Recommended 16:9 image</small></div></label></div>` +
@@ -407,17 +417,29 @@ export async function showPortalCourses(ctx) {
 
   let lessonSection = "";
   if (active) {
-    const ytBanner = '<div class="portal-tip">On YouTube set the video to <b>Unlisted</b> (not Private — Private videos cannot play on a website).</div>';
+    const ytBanner =
+      '<div class="portal-tip"><b>🔒 My video:</b> on YouTube set it to <b>Unlisted</b> (not Private — Private videos cannot play on a website). ' +
+      "<b>🌐 Other channel:</b> paste their public video link — it plays for everyone, free, with their channel name.</div>";
+    const src = csView.source || (editingLesson && editingLesson.source === "other" ? "other" : "own");
+    const chName = csView.channelName || (editingLesson ? editingLesson.channel_name || "" : "");
+    const chUrl = csView.channelUrl || (editingLesson ? editingLesson.channel_url || "" : "");
     const lessonForm =
       `<form class="card form" id="lessonForm" style="margin-top:14px" novalidate><h2 style="margin:0;font-size:18px">${editingLesson ? "Edit lesson" : "Add a lesson"}</h2>` +
       '<div class="form-grid">' +
       `<label>Chapter<div style="display:flex;gap:8px"><select id="lsChap"><option value="">— No chapter —</option>${chapters.map((ch) => `<option value="${esc(ch.id)}"${editingLesson?.chapter_id === ch.id ? " selected" : ""}>${esc(ch.title)}</option>`).join("")}</select><button type="button" class="btn btn-ghost btn-sm" id="addChapToggle">+ New chapter</button></div></label>` +
-      `<label>Type<select id="lsKind"><option value="video"${!editingLesson || editingLesson.kind === "video" ? " selected" : ""}>🎬 YouTube Video (Unlisted)</option><option value="pdf"${editingLesson?.kind === "pdf" ? " selected" : ""}>📄 PDF / Assignment</option></select></label>` +
+      `<label>Type<select id="lsKind"><option value="video"${!editingLesson || editingLesson.kind === "video" ? " selected" : ""}>🎬 YouTube video</option><option value="pdf"${editingLesson?.kind === "pdf" ? " selected" : ""}>📄 PDF / Assignment</option></select></label>` +
       `<label class="wide">Lesson title *<input type="text" id="lsTitle" value="${esc(editingLesson ? editingLesson.title : "")}" maxlength="180" required></label>` +
-      `<div class="wide" id="lsVideoWrap"${editingLesson?.kind === "pdf" ? " hidden" : ""}><label>YouTube link (Unlisted)<div style="display:flex;gap:8px;flex-wrap:wrap"><input type="text" id="lsYt" value="${esc(editingLesson && editingLesson.youtube_id ? "https://youtu.be/" + editingLesson.youtube_id : "")}" placeholder="https://youtu.be/... or watch?v=..." style="flex:1;min-width:200px"><button type="button" class="btn btn-ghost btn-sm" id="checkYtBtn">Check video</button></div><small id="ytCheckMsg">${esc(csView.ytStatus)}</small></label></div>` +
+      `<div class="wide" id="lsSrcWrap"${editingLesson?.kind === "pdf" ? " hidden" : ""}><b class="ls-src-title">Whose video is this?</b><div class="ls-src">` +
+      `<label class="ls-src-opt${src === "own" ? " on" : ""}"><input type="radio" name="lsSrc" value="own"${src === "own" ? " checked" : ""}><span><b>🔒 My video (private)</b><small>Unlisted on my YouTube. Our player + student email. Log in + course needed. Can be paid.</small></span></label>` +
+      `<label class="ls-src-opt${src === "other" ? " on" : ""}"><input type="radio" name="lsSrc" value="other"${src === "other" ? " checked" : ""}><span><b>🌐 Other channel (public)</b><small>A public YouTube video by someone else. Anyone can watch without log in. Always Free, with their name and link.</small></span></label></div></div>` +
+      `<div class="wide" id="lsChanWrap"${src === "other" && editingLesson?.kind !== "pdf" ? "" : " hidden"}><div class="form-grid" style="margin:0">` +
+      `<label>Channel name (shown as credit) *<input type="text" id="lsChName" value="${esc(chName)}" maxlength="100" placeholder="e.g. Code with Tayari"></label>` +
+      `<label>Channel link<input type="url" id="lsChUrl" value="${esc(chUrl)}" maxlength="300" placeholder="https://www.youtube.com/@..."></label></div>` +
+      '<small class="muted">Tip: press “Check video” — the channel name and link fill in by themselves.</small></div>' +
+      `<div class="wide" id="lsVideoWrap"${editingLesson?.kind === "pdf" ? " hidden" : ""}><label>YouTube link<div style="display:flex;gap:8px;flex-wrap:wrap"><input type="text" id="lsYt" value="${esc(editingLesson && editingLesson.youtube_id ? "https://youtu.be/" + editingLesson.youtube_id : "")}" placeholder="https://youtu.be/... or watch?v=..." style="flex:1;min-width:200px"><button type="button" class="btn btn-ghost btn-sm" id="checkYtBtn">Check video</button></div><small id="ytCheckMsg">${esc(csView.ytStatus)}</small></label></div>` +
       `<div class="wide" id="lsPdfWrap"${editingLesson?.kind === "pdf" ? "" : " hidden"}><label>PDF or Image (up to 20 MB)<input type="file" id="lsPdfFile" accept="application/pdf,image/jpeg,image/png,image/webp"><small>${editingLesson?.file_path ? "Current file: " + esc(editingLesson.file_path) : "Stored privately in course-files bucket"}</small></label></div>` +
       `<label>Duration (MM:SS or seconds)<input type="text" id="lsDur" value="${editingLesson ? esc(fmtTime(editingLesson.duration_sec)) : ""}" placeholder="e.g. 12:44"></label>` +
-      `<label class="check"><input type="checkbox" id="lsFree"${editingLesson?.free_preview ? " checked" : ""}> Free preview (anyone logged in can watch)</label>` +
+      `<label class="check" id="lsFreeWrap"${src === "other" ? " hidden" : ""}><input type="checkbox" id="lsFree"${editingLesson?.free_preview ? " checked" : ""}> Free preview (anyone logged in can watch)</label>` +
       '</div><div class="card-actions">' +
       `<button type="submit" class="btn btn-sm">${editingLesson ? "Save changes" : "Add lesson"}</button>` +
       (editingLesson ? '<button type="button" class="btn btn-ghost btn-sm" id="cancelEditLesson">Cancel</button>' : "") +
@@ -435,7 +457,13 @@ export async function showPortalCourses(ctx) {
               `<li class="drag-row" draggable="true" data-lid="${esc(l.id)}">` +
               '<span class="drag-handle" title="Drag to reorder">⋮⋮</span>' +
               `<span class="study-type">${l.kind === "pdf" ? "PDF" : "Video"}</span>` +
-              `<span class="grow"><b>${esc(l.title)}</b><small class="muted">${l.kind === "pdf" ? "Private file" : esc(fmtTime(l.duration_sec))}${l.free_preview ? " · " : ""}</small>${l.free_preview ? ' <span class="tag tag-green">Free</span>' : ""}</span>` +
+              `<span class="grow"><b>${esc(l.title)}</b><small class="muted">${l.kind === "pdf" ? "Private file" : l.source === "other" ? "YouTube · " + esc(l.channel_name || "other channel") : esc(fmtTime(l.duration_sec))}</small>` +
+              (l.source === "other" && l.kind === "video"
+                ? ' <span class="tag tag-blue">🌐 Public</span>'
+                : l.free_preview
+                  ? ' <span class="tag tag-green">Free</span>'
+                  : ' <span class="tag tag-grey">🔒 Private</span>') +
+              "</span>" +
               `<span class="card-actions">` +
               (l.kind === "pdf" ? `<button type="button" class="btn btn-ghost btn-sm" data-viewlpdf="${esc(l.id)}">View</button>` : "") +
               `<button type="button" class="btn btn-ghost btn-sm" data-editl="${esc(l.id)}">Edit</button>` +
@@ -454,7 +482,38 @@ export async function showPortalCourses(ctx) {
       "</div>";
   }
 
-  content().innerHTML = chips + courseForm + lessonSection;
+  const faqSection =
+    '<div class="card" style="margin-top:18px"><h2 style="margin:0 0 4px;font-size:18px">❓ FAQ on the Learn page</h2>' +
+    (faqs === null
+      ? '<p class="muted" style="margin:0">Run <b>database/migrations/011_learn_public.sql</b> in Supabase to add questions here.</p></div>'
+      : '<p class="muted" style="margin:0 0 10px">Shown at the bottom of the Learn page. Drag ⋮⋮ to change the order.</p>' +
+        (faqs.length
+          ? '<ul class="study-files" data-faqlist="1">' +
+            faqs
+              .map(
+                (f) =>
+                  `<li class="drag-row" draggable="true" data-fid="${esc(f.id)}"><span class="drag-handle" title="Drag to reorder">⋮⋮</span>` +
+                  `<span class="grow"><b>${esc(f.question)}</b><small class="muted faq-ans">${esc(f.answer)}</small></span>` +
+                  `<span class="card-actions"><button type="button" class="btn btn-ghost btn-sm" data-editfaq="${esc(f.id)}">Edit</button><button type="button" class="btn btn-danger btn-sm" data-delfaq="${esc(f.id)}">Delete</button></span></li>`
+              )
+              .join("") +
+            "</ul>"
+          : '<p class="muted">No questions yet.</p>') +
+        (() => {
+          const ef = csView.editFaqId ? faqs.find((f) => f.id === csView.editFaqId) : null;
+          return (
+            '<form class="form" id="faqForm" novalidate style="margin-top:12px"><div class="form-grid">' +
+            `<label class="wide">Question *<input type="text" id="fqQ" maxlength="200" value="${esc(ef ? ef.question : "")}" placeholder="e.g. Do I need to log in to watch?"></label>` +
+            `<label class="wide">Answer *<textarea id="fqA" rows="3" maxlength="1500" placeholder="Short, simple answer">${esc(ef ? ef.answer : "")}</textarea></label>` +
+            '</div><div class="card-actions">' +
+            `<button type="submit" class="btn btn-sm">${ef ? "Save question" : "+ Add question"}</button>` +
+            (ef ? '<button type="button" class="btn btn-ghost btn-sm" id="cancelFaq">Cancel</button>' : "") +
+            "</div></form>"
+          );
+        })() +
+        "</div>");
+
+  content().innerHTML = chips + courseForm + lessonSection + faqSection;
   const again = () => showPortalCourses(ctx);
 
   const cmf = document.getElementById("courseMetaForm");
@@ -473,6 +532,9 @@ export async function showPortalCourses(ctx) {
         slug: document.getElementById("cmSlug").value.trim(),
         description: document.getElementById("cmDesc").value.trim(),
         price: Number(document.getElementById("cmPrice").value || 0),
+        tagline: document.getElementById("cmTag").value.trim(),
+        old_price: Number(document.getElementById("cmOld").value || 0),
+        starts_on: document.getElementById("cmStart").value || "",
         access_days: Number(document.getElementById("cmDays").value),
         published: document.getElementById("cmPub").checked,
         cover_url: coverUrl
@@ -488,10 +550,21 @@ export async function showPortalCourses(ctx) {
 
   const lf = document.getElementById("lessonForm");
   if (lf) {
+    const srcNow = () => (document.querySelector('input[name="lsSrc"]:checked') || {}).value || "own";
+    const showSrc = () => {
+      const isPdf = document.getElementById("lsKind").value === "pdf";
+      const other = !isPdf && srcNow() === "other";
+      document.getElementById("lsSrcWrap").hidden = isPdf;
+      document.getElementById("lsChanWrap").hidden = !other;
+      document.getElementById("lsFreeWrap").hidden = other;
+      document.querySelectorAll(".ls-src-opt").forEach((o) => o.classList.toggle("on", o.querySelector("input").checked));
+    };
+    document.querySelectorAll('input[name="lsSrc"]').forEach((r) => (r.onchange = showSrc));
     document.getElementById("lsKind").onchange = (e) => {
       const isPdf = e.target.value === "pdf";
       document.getElementById("lsVideoWrap").hidden = isPdf;
       document.getElementById("lsPdfWrap").hidden = !isPdf;
+      showSrc();
     };
     document.getElementById("addChapToggle").onclick = async () => {
       const title = prompt("New chapter name (e.g. Module 1 — Basics):");
@@ -509,8 +582,17 @@ export async function showPortalCourses(ctx) {
       msgEl.textContent = "Checking YouTube…";
       try {
         const r = await api("/api/admin?portal=check-youtube", "POST", { url: document.getElementById("lsYt").value.trim() });
-        csView.ytStatus = r.found ? `✓ Video found: ${r.title}` : r.error;
+        csView.ytStatus = r.found ? `✓ Video found: ${r.title}${r.channel_name ? " · by " + r.channel_name : ""}` : r.error;
         msgEl.textContent = csView.ytStatus;
+        // other channel: fill in the credit by itself (only empty boxes)
+        if (r.found && srcNow() === "other") {
+          const n = document.getElementById("lsChName");
+          const u = document.getElementById("lsChUrl");
+          if (n && !n.value.trim() && r.channel_name) n.value = r.channel_name;
+          if (u && !u.value.trim() && r.channel_url) u.value = r.channel_url;
+        }
+        const t = document.getElementById("lsTitle");
+        if (r.found && t && !t.value.trim() && r.title) t.value = r.title.slice(0, 180);
         msgEl.className = r.found ? "form-ok" : "form-error";
       } catch (err) {
         msgEl.textContent = err.message;
@@ -529,8 +611,12 @@ export async function showPortalCourses(ctx) {
             filePath = up.path;
           }
         }
+        const source = kind === "video" ? srcNow() : "own";
         await api("/api/admin?portal=save-lesson", "POST", {
           ...(editingLesson ? { id: editingLesson.id, sort: editingLesson.sort } : { sort: lessons.length + 1 }),
+          source,
+          channel_name: source === "other" ? document.getElementById("lsChName").value.trim() : "",
+          channel_url: source === "other" ? document.getElementById("lsChUrl").value.trim() : "",
           course_id: active.id,
           chapter_id: document.getElementById("lsChap").value || null,
           title: document.getElementById("lsTitle").value.trim(),
@@ -538,10 +624,13 @@ export async function showPortalCourses(ctx) {
           youtube_url: kind === "video" ? document.getElementById("lsYt").value.trim() : "",
           file_path: filePath,
           duration_sec: parseDurationInput(document.getElementById("lsDur").value),
-          free_preview: document.getElementById("lsFree").checked
+          free_preview: source === "other" ? true : document.getElementById("lsFree").checked
         });
         csView.editLessonId = "";
         csView.ytStatus = "";
+        csView.source = "";
+        csView.channelName = "";
+        csView.channelUrl = "";
         toast("Lesson saved ✓");
         again();
       } catch (err) {
@@ -550,9 +639,53 @@ export async function showPortalCourses(ctx) {
     };
   }
 
+  const fqf = document.getElementById("faqForm");
+  if (fqf) {
+    fqf.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const ef = csView.editFaqId ? (faqs || []).find((f) => f.id === csView.editFaqId) : null;
+        await api("/api/admin?portal=save-faq", "POST", {
+          ...(ef ? { id: ef.id, sort: ef.sort, published: ef.published } : { sort: (faqs || []).length + 1 }),
+          question: document.getElementById("fqQ").value.trim(),
+          answer: document.getElementById("fqA").value.trim()
+        });
+        csView.editFaqId = "";
+        toast("Question saved ✓");
+        again();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
+  const faqUl = content().querySelector("[data-faqlist]");
+  if (faqUl) {
+    let fDrag = "";
+    faqUl.addEventListener("dragstart", (e) => {
+      const li = e.target.closest("[data-fid]");
+      if (li) fDrag = li.dataset.fid;
+    });
+    faqUl.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      const target = e.target.closest("[data-fid]");
+      if (!target || !fDrag || target.dataset.fid === fDrag) return;
+      const dragged = faqUl.querySelector(`[data-fid="${fDrag}"]`);
+      if (dragged) faqUl.insertBefore(dragged, target);
+    });
+    faqUl.addEventListener("drop", async () => {
+      try {
+        await api("/api/admin?portal=reorder", "POST", { table: "learn_faq", ids: Array.from(faqUl.querySelectorAll("[data-fid]")).map((x) => x.dataset.fid) });
+        toast("Order saved ✓");
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
+  }
+
   // Drag-and-drop lesson sorting within chapter lists
   let dragId = "";
   content().querySelectorAll("[data-draglist]").forEach((ul) => {
+    if (ul.dataset.faqlist) return;
     ul.addEventListener("dragstart", (e) => {
       const li = e.target.closest("[data-lid]");
       if (li) dragId = li.dataset.lid;
@@ -607,6 +740,24 @@ export async function showPortalCourses(ctx) {
       }
       if (el("[data-editl]")) {
         csView.editLessonId = el("[data-editl]").dataset.editl;
+        csView.source = "";
+        csView.channelName = "";
+        csView.channelUrl = "";
+        return again();
+      }
+      if (el("[data-editfaq]")) {
+        csView.editFaqId = el("[data-editfaq]").dataset.editfaq;
+        return again();
+      }
+      if (e.target.id === "cancelFaq") {
+        csView.editFaqId = "";
+        return again();
+      }
+      if (el("[data-delfaq]")) {
+        if (!confirm("Delete this question?")) return;
+        await api("/api/admin?portal=delete-faq", "POST", { id: el("[data-delfaq]").dataset.delfaq });
+        if (csView.editFaqId === el("[data-delfaq]").dataset.delfaq) csView.editFaqId = "";
+        toast("Question deleted");
         return again();
       }
       if (el("[data-dell]")) {

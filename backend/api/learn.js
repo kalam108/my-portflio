@@ -5,7 +5,7 @@
 //   POST ?action=signup|login|oauth|refresh|logout|forgot|forgot-resend|forgot-verify|reset
 //   GET  ?action=me|notes|devices|notifications
 //   POST ?action=upload-url|enroll|progress|note-link|device-logout|profile|notifications-read
-//   GET/POST ?action=lesson                  → YouTube ID / PDF link only if free_preview OR approved student
+//   GET/POST ?action=lesson                  → other channel video: anyone; my video / PDF: logged in AND (free_preview OR approved)
 const authService = require("../services/auth.service");
 const learnService = require("../services/learn.service");
 const { getQuery, handler, httpError, readBody, send } = require("../utils/helpers");
@@ -26,8 +26,9 @@ module.exports = handler(async (req, res) => {
 
     if (action === "me") return send(res, 200, await learnService.getMe(req));
     if (action === "lesson") {
-      const ctx = await learnService.requireStudent(req);
-      return send(res, 200, await learnService.getLesson(ctx.student, q.course, q.lesson_id || q.id));
+      // other channels' public videos open without log in; my own videos still need log in (checked inside)
+      const ctx = await learnService.optionalStudent(req);
+      return send(res, 200, await learnService.getLesson(ctx ? ctx.student : null, q.course, q.lesson_id || q.id));
     }
     if (action === "notes") {
       const ctx = await learnService.requireStudent(req);

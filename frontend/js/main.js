@@ -19,6 +19,7 @@ import {
 } from "./components/cards.js";
 import { initMobileDrawer, initPWA, initScrollAndNav, initTheme } from "./components/navigation.js";
 import { initNotes } from "./components/notes.js";
+import { renderHackathons } from "./components/hackathons.js";
 
 const CONTENT = {
   profile: null,
@@ -28,6 +29,7 @@ const CONTENT = {
   projects: [],
   caseStudies: [],
   gallery: [],
+  hackathons: [],
   studyEnabled: false,
   learnEnabled: false
 };
@@ -42,6 +44,7 @@ const SECTION_NAMES = {
   about: "About",
   courses: "Courses",
   gallery: "Gallery",
+  hackathons: "Hackathons",
   hire: "Hire Me form",
   contact: "Contact"
 };
@@ -444,6 +447,8 @@ async function init() {
   renderCourses(CONTENT.courses);
   renderGallery(CONTENT.gallery);
   renderEducation(CONTENT.education);
+  // 🏆 Hackathons: hidden when empty or switched off in Admin → Hackathons
+  renderHackathons(CONTENT.hackathons);
 
   [
     ["skills", CONTENT.skills],

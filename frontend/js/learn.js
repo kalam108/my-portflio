@@ -286,11 +286,63 @@ function publicHeaderHtml() {
     `${svg('<path d="M14 4h6v6"></path><path d="M10 14 20 4"></path><path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5"></path>', 17)}<span class="hide-xs">Website</span></a>` +
     (state.session
       ? '<button type="button" class="btn btn-sm pub-login-btn" data-go="overview">Dashboard</button>'
-      : "") + // logged out: the page itself is the log in card, so no second Log in button
+      : state.route.view === "login" || state.route.view === "signup" || state.route.view === "forgot"
+        ? "" // on the log in page itself, no second Log in button
+        : '<button type="button" class="btn btn-ghost btn-sm" data-go="login">Log in</button><button type="button" class="btn btn-sm pub-login-btn" data-go="signup">Sign up</button>') +
     "</div></div></header>"
   );
 }
 
+// days until a course batch starts ("2026-12-10" → 3), or null
+function daysUntil(dateStr) {
+  if (!dateStr) return null;
+  const d = new Date(String(dateStr).slice(0, 10) + "T00:00:00");
+  if (Number.isNaN(d.getTime())) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((d.getTime() - today.getTime()) / 86400000);
+}
+
+function startsLabel(c) {
+  const n = daysUntil(c.starts_on);
+  if (n === null || n < 0) return "";
+  return n === 0 ? "Starts today" : n === 1 ? "Starts tomorrow" : `Starts in ${n} days`;
+}
+
+function priceHtml(c) {
+  if (!Number(c.price)) return '<b class="lp-price lp-free">Free</b>';
+  const old = Number(c.old_price || 0);
+  return (
+    `<b class="lp-price">Rs ${Number(c.price).toLocaleString("en-IN")}</b>` +
+    (old > Number(c.price)
+      ? `<span class="lp-old"><s>Rs ${old.toLocaleString("en-IN")}</s><span class="tag tag-green">${Math.round(((old - c.price) * 100) / old)}% off</span></span>`
+      : "")
+  );
+}
+
+function courseCardHtml(c) {
+  const starts = startsLabel(c);
+  const isNew = c.created_at && Date.now() - new Date(c.created_at).getTime() < 14 * 86400000;
+  const badge = starts ? `⚡ ${starts}` : !Number(c.price) ? "Free" : isNew ? "New" : "";
+  const badgeCls = starts ? "lp-badge-soon" : !Number(c.price) ? "lp-badge-free" : "lp-badge-new";
+  return (
+    `<button type="button" class="card lp-course" data-open-course="${esc(c.slug)}">` +
+    `<span class="lp-cover">${sanitizeUrl(c.cover_url) ? `<img src="${esc(sanitizeUrl(c.cover_url))}" alt="" loading="lazy">` : "🎬"}` +
+    (badge ? `<span class="lp-badge ${badgeCls}">${esc(badge)}</span>` : "") +
+    "</span>" +
+    `<span class="lp-course-body"><b class="lp-course-title">${esc(c.title)}</b>` +
+    (c.tagline ? `<span class="muted lp-tagline">${esc(c.tagline)}</span>` : "") +
+    `<span class="muted lp-meta">▶ ${c.lesson_count} ${c.lesson_count === 1 ? "lesson" : "lessons"}${c.total_duration_sec ? " · " + esc(fmtTotal(c.total_duration_sec)) : ""}${c.public_count ? ` · ${c.public_count} free` : ""}</span>` +
+    `<span class="lp-course-foot"><span class="lp-price-box">${priceHtml(c)}</span><span class="lp-view">View →</span></span>` +
+    "</span></button>"
+  );
+}
+
+function sectionHead(tag, title, sub) {
+  return `<div class="lp-head"><span class="lp-chip">${esc(tag)}</span><h2>${esc(title)}</h2>${sub ? `<p class="muted">${esc(sub)}</p>` : ""}</div>`;
+}
+
+// Learn page before log in (like a course website): courses with price, free videos, FAQ, WhatsApp
 function catalogHtml() {
   const cat = state.catalog;
   if (!cat || !cat.enabled) {
@@ -300,46 +352,116 @@ function catalogHtml() {
     );
   }
   const courses = cat.courses || [];
-  const coursesBody = courses.length
-    ? '<div class="courses-grid">' +
-      courses
+  const st = cat.stats || {};
+  const hasFree = courses.some((c) => c.public_count > 0);
+
+  const hero =
+    '<section class="lp-hero"><div class="lp-hero-text">' +
+    '<span class="lp-chip">Simple lessons for BCA &amp; beginners</span>' +
+    "<h1>Learn coding with Kalam — in easy words</h1>" +
+    '<p class="muted">Short video lessons you can watch on phone or laptop. Free YouTube lessons are open to everyone; my own courses open after you log in.</p>' +
+    '<div class="lp-hero-btns"><a class="btn" href="#lpCourses">Browse courses ↓</a>' +
+    (hasFree ? '<a class="btn btn-ghost" href="#lpFree">▶ Watch free videos</a>' : '<button type="button" class="btn btn-ghost" data-go="signup">Create free account</button>') +
+    '</div></div><div class="lp-hero-art" aria-hidden="true">🎓</div></section>';
+
+  const statBox = (icon, n, label) => `<div class="lp-stat"><span aria-hidden="true">${icon}</span><div><b>${esc(String(n))}</b><small>${esc(label)}</small></div></div>`;
+  const stats =
+    '<section class="lp-stats">' +
+    statBox("🎬", st.courses ?? courses.length, st.courses === 1 ? "Course" : "Courses") +
+    statBox("▶", st.lessons ?? 0, "Video lessons") +
+    statBox("⏱", st.total_duration_sec ? fmtTotal(st.total_duration_sec) : "—", "Of learning") +
+    statBox("🆓", st.free_videos ?? 0, "Free videos") +
+    "</section>";
+
+  const soonList = courses.filter((c) => startsLabel(c)).sort((a, b) => daysUntil(a.starts_on) - daysUntil(b.starts_on));
+  const soon = soonList.length
+    ? '<section class="lp-section"><h2 class="lp-h2">New batch starting soon</h2><p class="muted lp-sub">Lessons open on this date — join now to get them first.</p><div class="lp-soon">' +
+      soonList
         .map(
           (c) =>
-            `<article class="card course-card"><div class="course-cover">${
-              sanitizeUrl(c.cover_url) ? `<img src="${esc(sanitizeUrl(c.cover_url))}" alt="${esc(c.title)}">` : "🎬"
-            }</div><div class="course-body">` +
-            `<h3>${esc(c.title)}</h3>` +
-            `<p class="muted" style="margin:0">${c.lesson_count} ${c.lesson_count === 1 ? "lesson" : "lessons"} · ${esc(fmtTotal(c.total_duration_sec))}</p>` +
-            `<div class="course-foot"><span class="tag${c.price ? "" : " tag-green"}">${c.price ? "Rs " + c.price : "Free"}</span>` +
-            `<button type="button" class="btn btn-sm" data-open-course="${esc(c.slug)}">View →</button></div></div></article>`
+            `<button type="button" class="card lp-soon-card" data-open-course="${esc(c.slug)}"><span class="lp-soon-tag">● ${esc(startsLabel(c))}</span>` +
+            `<b>${esc(c.title)}</b><span class="muted">📅 Starts: <b>${esc(fmtDate(c.starts_on))}</b></span>${priceHtml(c)}</button>`
         )
         .join("") +
-      "</div>"
-    : '<div class="card empty">No courses yet.</div>';
+      "</div></section>"
+    : "";
 
-  const semsBody =
-    '<div class="sem-grid">' +
-    (cat.semesters || [])
-      .map(
-        (s) =>
-          `<button type="button" class="card sem-tile" data-go="${state.session ? "notes" : "login"}"${state.session ? ` data-sem="${s.semester}"` : ""}>` +
-          `<h3>Semester ${s.semester}</h3><span class="tag">${s.files_count ? s.files_count + (s.files_count === 1 ? " file" : " files") : "—"}</span>` +
-          `<span class="muted">${s.subjects_count} ${s.subjects_count === 1 ? "subject" : "subjects"}</span></button>`
-      )
-      .join("") +
-    "</div>";
+  const grid =
+    '<section class="lp-section" id="lpCourses">' +
+    sectionHead("Courses", "Pick a course and start today", "Price, lessons and start date are on every card. Open a card to see all lessons.") +
+    (courses.length ? `<div class="lp-grid">${courses.map(courseCardHtml).join("")}</div>` : '<div class="card empty">No courses yet. Please check again soon.</div>') +
+    "</section>";
+
+  // BCA Notes live on the home page popup (access code, one semester, one device) — this card just leads there
+  const nt = cat.notes || {};
+  const notesCard = nt.enabled
+    ? '<section class="lp-section" id="lpNotes"><div class="card lp-notes">' +
+      '<span class="lp-notes-icon" aria-hidden="true">📚</span>' +
+      '<div class="grow"><b class="lp-notes-title">BCA Notes, Final Exam Questions &amp; Lab Reports</b>' +
+      '<p class="muted">Semester → Subject → Unit 1, 2, 3… Ask for an access code once — it opens your semester on your phone or laptop.</p>' +
+      '<div class="lp-notes-sems">' +
+      (nt.semesters || []).map((n) => `<a class="pill" href="/index.html?notes=${Number(n)}">Sem ${Number(n)}</a>`).join("") +
+      "</div></div>" +
+      '<a class="btn lp-notes-btn" href="/index.html?notes=0">📚 Open BCA Notes</a></div></section>'
+    : "";
+
+  const firstFree = courses.find((c) => c.public_count > 0);
+  const free = firstFree
+    ? `<section class="lp-section" id="lpFree"><button type="button" class="lp-free-strip" data-open-course="${esc(firstFree.slug)}">` +
+      '<span class="lp-free-icon" aria-hidden="true">▶</span><span class="grow"><b>Free YouTube lessons — no login needed</b>' +
+      '<small class="muted">Good videos from other YouTube teachers, always with their channel name and link.</small></span><span class="lp-free-go">Watch free →</span></button></section>'
+    : "";
+
+  const why = [
+    ["Short, clear videos", "One topic per video, in simple Nepali / Hindi / English."],
+    ["My own private videos", "My own lessons open only after you log in and join the course."],
+    ["Watch anywhere", "Phone or laptop — your progress is saved on your account."],
+    ["Track your progress", "Mark lessons done and see how much is left."],
+    ["Free videos with credit", "Other teachers' YouTube videos show their name and link."],
+    ["Ask on WhatsApp", "Stuck? Message me and I reply when I can."]
+  ];
+  const whyHtml =
+    '<section class="lp-section">' +
+    sectionHead("Why learn here", "What you get", "Everything a beginner needs, nothing extra.") +
+    '<div class="lp-why">' +
+    why.map(([t, d], i) => `<div class="card lp-why-card"><span class="lp-num">${String(i + 1).padStart(2, "0")}</span><div><b>${esc(t)}</b><p class="muted">${esc(d)}</p></div></div>`).join("") +
+    "</div></section>";
+
+  const faqs = cat.faq || [];
+  const wa = cat.whatsapp ? `https://wa.me/${encodeURIComponent(cat.whatsapp)}` : "";
+  const faqHtml =
+    faqs.length || wa
+      ? '<section class="lp-section lp-faq-wrap" id="lpFaq">' +
+        (faqs.length
+          ? sectionHead("FAQ", "Got questions?", "") +
+            '<div class="lp-faq">' +
+            faqs.map((f, i) => `<details class="card lp-faq-item"${i === 0 ? " open" : ""}><summary><b>${esc(f.question)}</b><span class="lp-plus" aria-hidden="true">+</span></summary><p class="muted">${esc(f.answer)}</p></details>`).join("") +
+            "</div>"
+          : "") +
+        (wa
+          ? `<div class="lp-wa"><p><b>Still confused? Ask me directly.</b></p><a class="btn lp-wa-btn" href="${esc(wa)}" target="_blank" rel="noopener noreferrer">💬 Chat on WhatsApp</a></div>`
+          : "") +
+        "</section>"
+      : "";
+
+  const cta = state.session
+    ? ""
+    : '<section class="lp-section"><div class="card cta-card"><div><b>One free account for all courses</b><p class="muted" style="margin:2px 0 0">Log in to open my own videos, track progress and continue where you stopped.</p></div><button type="button" class="btn" data-go="signup">Log in / Sign up</button></div></section>';
 
   return (
     publicHeaderHtml() +
-    '<main class="pub-wrap">' +
-    '<div class="hero-head"><div><h1>Learn with Kalam</h1><p>Video courses and BCA Notes, Final Exam Questions &amp; Lab Reports</p></div></div>' +
-    `<div class="pill-row"><button type="button" class="pill${state.catalogTab === "courses" ? " on" : ""}" data-ctab="courses">🎬 Video courses</button>` +
-    `<button type="button" class="pill${state.catalogTab === "notes" ? " on" : ""}" data-ctab="notes">📚 BCA Notes</button></div>` +
-    (state.catalogTab === "courses" ? coursesBody : semsBody) +
-    (!state.session
-      ? '<div class="card cta-card"><div><b>Log in to open notes and videos</b><p class="muted" style="margin:2px 0 0">Track progress, watch lessons, and open BCA semester notes on one account.</p></div><button type="button" class="btn" data-go="login">Log in / Sign up</button></div>'
-      : "") +
-    "</main>"
+    '<main class="pub-wrap lp">' +
+    hero +
+    stats +
+    soon +
+    grid +
+    notesCard +
+    free +
+    whyHtml +
+    faqHtml +
+    cta +
+    "</main>" +
+    '<footer class="lp-foot">© ' + new Date().getFullYear() + ' Kalam Kumar Chaudhary · <a href="/index.html">Portfolio</a></footer>'
   );
 }
 
@@ -705,24 +827,43 @@ function courseDetailHtml() {
   const active = isEnrActive(enr);
   const doneSet = new Set((data.progress || []).filter((p) => p.completed_at).map((p) => p.lesson_id));
   const allLessons = [...(c.chapters || []).flatMap((ch) => ch.lessons || []), ...(c.unassigned_lessons || [])];
-  const firstPreview = allLessons.find((l) => l.free_preview) || allLessons[0];
+  const isOther = (l) => l.source === "other" && l.kind === "video";
+  const allOther = allLessons.length > 0 && allLessons.every(isOther);
+  const firstPreview = allLessons.find(isOther) || allLessons.find((l) => l.free_preview) || allLessons[0];
 
   const renderLessonRow = (l) => {
-    const canOpen = active || l.free_preview;
+    const other = isOther(l);
+    // other channels' videos: anyone; my free preview: anyone logged in; the rest: enrolled
+    const canOpen = other || active || (l.free_preview && state.session);
     const icon = canOpen ? (doneSet.has(l.id) ? "✓" : "▶") : "🔒";
+    const sub = l.kind === "pdf" ? "PDF / Resource" : other ? `YouTube · ${l.channel_name || "other channel"}` : fmtSecs(l.duration_sec);
+    const tag = other
+      ? '<span class="tag tag-blue">🌐 Public</span>'
+      : !state.session
+        ? '<span class="tag">🔒 Login</span>'
+        : l.free_preview && !active
+          ? '<span class="tag tag-green">Free preview</span>'
+          : "";
     return (
       `<button type="button" class="lesson-row${canOpen ? "" : " locked"}" ${
         canOpen ? `data-watch-course="${esc(c.slug)}" data-watch-lesson="${esc(l.id)}"` : 'data-locked-msg="1"'
-      }><span>${icon}</span><span class="grow"><b>${esc(l.title)}</b><div class="muted">${l.kind === "pdf" ? "PDF / Resource" : esc(fmtSecs(l.duration_sec))}</div></span>` +
-      (l.free_preview && !active ? '<span class="tag tag-green">Free preview</span>' : "") +
-      "</button>"
+      }><span>${icon}</span><span class="grow"><b>${esc(l.title)}</b><div class="muted">${esc(sub)}</div></span>${tag}</button>`
     );
   };
 
   let enrollCard = "";
-  if (!state.session) {
+  if (allOther) {
     enrollCard =
-      `<div class="card"><h3>${c.price ? "Rs " + c.price : "Free"}</h3><p class="muted">Log in or create a free account to enroll or watch preview lessons.</p>` +
+      '<div class="card"><span class="tag tag-blue">🌐 Free · public</span><h3 style="margin:8px 0">Watch without log in</h3>' +
+      '<p class="muted">These are public YouTube videos from other channels. Their channel name and link are under every video.</p>' +
+      (firstPreview ? `<button type="button" class="btn btn-block" data-watch-course="${esc(c.slug)}" data-watch-lesson="${esc(firstPreview.id)}">▶ Start watching</button>` : "") +
+      (state.session ? "" : '<p class="muted" style="margin:10px 0 0;font-size:13px">Log in only if you want your progress saved.</p>') +
+      "</div>";
+  } else if (!state.session) {
+    enrollCard =
+      `<div class="card"><div class="lp-price-box">${priceHtml(c)}</div>` +
+      (startsLabel(c) ? `<p style="margin:8px 0 0"><span class="tag tag-orange">⚡ ${esc(startsLabel(c))}</span></p>` : "") +
+      `<p class="muted">Log in or create a free account to join this course.${allLessons.some(isOther) ? " 🌐 Public lessons play without log in." : ""}</p>` +
       `<button type="button" class="btn btn-block" data-go="login">Log in / Sign up</button></div>`;
   } else if (active) {
     const next = allLessons.find((l) => !doneSet.has(l.id)) || allLessons[0];
@@ -757,7 +898,9 @@ function courseDetailHtml() {
       sanitizeUrl(c.cover_url) ? `<img src="${esc(sanitizeUrl(c.cover_url))}" alt="${esc(c.title)}">` : ""
     }${firstPreview ? `<button type="button" class="preview-btn" data-watch-course="${esc(c.slug)}" data-watch-lesson="${esc(firstPreview.id)}">▶ Play preview</button>` : ""}</div>` +
     `<div class="pill-row"><span class="tag">${c.lesson_count} lessons</span><span class="tag">${esc(fmtTotal(c.total_duration_sec))}</span></div>` +
-    `<h1 style="margin:0 0 8px;font-size:26px">${esc(c.title)}</h1><p class="muted" style="white-space:pre-line">${esc(c.description || "")}</p>` +
+    `<h1 style="margin:0 0 8px;font-size:26px">${esc(c.title)}</h1>` +
+    (c.tagline ? `<p style="margin:0 0 8px;font-weight:600">${esc(c.tagline)}</p>` : "") +
+    `<p class="muted" style="white-space:pre-line">${esc(c.description || "")}</p>` +
     (c.chapters || []).map((ch) => `<div class="card chapter-box"><h3>${esc(ch.title)}</h3><div class="lesson-list">${(ch.lessons || []).map(renderLessonRow).join("")}</div></div>`).join("") +
     (c.unassigned_lessons && c.unassigned_lessons.length ? `<div class="card chapter-box"><h3>Lessons</h3><div class="lesson-list">${c.unassigned_lessons.map(renderLessonRow).join("")}</div></div>` : "") +
     `</div><div>${enrollCard}</div></div>`
@@ -781,8 +924,25 @@ function watchHtml() {
   const student = (state.me && state.me.student) || {};
   const wm = `${student.email || ""} · ${student.student_code || ""}`;
 
+  const otherBox =
+    '<div class="player-wrap yt-public"><iframe class="player-frame" src="https://www.youtube-nocookie.com/embed/' +
+    encodeURIComponent(les.youtube_id) +
+    '?rel=0" title="' +
+    esc(les.title) +
+    '" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>' +
+    '<div class="card yt-credit"><span class="yt-credit-icon" aria-hidden="true">▶</span><div class="grow"><small class="muted">Video by</small><br><b>' +
+    esc(les.channel_name || "YouTube channel") +
+    '</b> <small class="muted">on YouTube</small></div>' +
+    (sanitizeUrl(les.channel_url)
+      ? `<a class="btn btn-ghost btn-sm yt-credit-btn" href="${esc(sanitizeUrl(les.channel_url))}" target="_blank" rel="noopener noreferrer">Open channel ↗</a>`
+      : "") +
+    `<a class="btn btn-ghost btn-sm" href="https://www.youtube.com/watch?v=${encodeURIComponent(les.youtube_id)}" target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a></div>` +
+    '<p class="muted yt-note"><span class="tag tag-blue">🌐 Public</span> This free video belongs to its YouTube channel. All rights stay with the creator.</p>';
+
   const playerBox =
-    les.kind === "pdf"
+    les.source === "other"
+      ? otherBox
+      : les.kind === "pdf"
       ? `<div class="card"><h2>PDF / Assignment</h2><p class="muted">Opens a private 5-minute link in a new tab.</p><a class="btn" href="${esc(sanitizeUrl(les.file_url))}" target="_blank" rel="noopener">Open PDF →</a></div>`
       : '<div class="player-wrap" id="playerWrap" tabindex="0">' +
         '<div class="player-frame" id="ytMount"></div>' +
@@ -806,7 +966,7 @@ function watchHtml() {
     `<div class="chapter-box"><h3>${esc(ch)}</h3><div class="lesson-list">` +
     list
       .map((l) => {
-        const can = active || l.free_preview;
+        const can = (l.source === "other" && l.kind === "video") || active || (l.free_preview && state.session);
         const icon = l.id === les.id ? "▶" : doneSet.has(l.id) ? "✓" : can ? "▷" : "🔒";
         return `<button type="button" class="lesson-row${l.id === les.id ? " active" : ""}${can ? "" : " locked"}" ${
           can ? `data-watch-course="${esc(c.slug)}" data-watch-lesson="${esc(l.id)}"` : 'data-locked-msg="1"'
@@ -822,11 +982,16 @@ function watchHtml() {
     '<div class="watch-actions">' +
     (prev ? `<button type="button" class="btn btn-ghost btn-sm" data-watch-course="${esc(c.slug)}" data-watch-lesson="${esc(prev.id)}">‹ Prev</button>` : "") +
     (next ? `<button type="button" class="btn btn-ghost btn-sm" data-watch-course="${esc(c.slug)}" data-watch-lesson="${esc(next.id)}">Next ›</button>` : "") +
-    `<button type="button" class="btn btn-sm" id="markDoneBtn" data-done="${les.completed ? "1" : "0"}">${les.completed ? "✓ Completed" : "✓ Mark completed"}</button>` +
+    (state.session
+      ? `<button type="button" class="btn btn-sm" id="markDoneBtn" data-done="${les.completed ? "1" : "0"}">${les.completed ? "✓ Completed" : "✓ Mark completed"}</button>`
+      : '<button type="button" class="btn btn-sm" data-go="login">Log in to save progress</button>') +
     "</div>" +
     `<h1 style="margin:12px 0 4px;font-size:22px">${esc(les.title)}</h1><p class="muted" style="margin:0">${esc(c.title)}</p>` +
     "</div>" +
-    `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b>Your progress</b><span class="tag">${completedCount} of ${allLessons.length} · ${pct}%</span></div><div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>` +
+    '<div class="card">' +
+    (state.session
+      ? `<div style="display:flex;justify-content:space-between;align-items:center"><b>Your progress</b><span class="tag">${completedCount} of ${allLessons.length} · ${pct}%</span></div><div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>`
+      : '<p class="muted" style="margin:0;font-size:13.5px">🌐 Public videos play for everyone. 🔒 My own videos open after you <a href="?view=login" data-go="login">log in</a>.</p>') +
     (c.chapters || []).map((ch) => chapterSidebar(ch.title, ch.lessons || [])).join("") +
     (c.unassigned_lessons && c.unassigned_lessons.length ? chapterSidebar("Lessons", c.unassigned_lessons) : "") +
     "</div></div>"
@@ -1087,14 +1252,31 @@ async function renderView() {
   // they open with an access code from the 📚 button on the home page.
   if (v === "notes") return go({ view: "courses" }, true);
   if (v === "catalog") {
-    if (state.session) return go({ view: "courses" }, true);
-    // ask the server once, only to know if the portal is switched off
+    // the public Learn page: courses with price, free videos, FAQ (also open for logged-in students)
     if (!state.catalog) state.catalog = await api("catalog", "GET", null, false).catch(() => ({ enabled: false }));
-    if (state.catalog && state.catalog.enabled === false) {
-      appEl().innerHTML = catalogHtml();
-      return;
+    appEl().innerHTML = catalogHtml();
+  } else if (!state.session && (v === "course" || v === "watch")) {
+    // before log in: course pages and other channels' public videos still open
+    let body = "";
+    try {
+      if (!state.courseData || state.courseData.course.slug !== state.route.course) {
+        state.courseData = await api("course", "GET", { slug: state.route.course }, false);
+      }
+      if (v === "watch") {
+        state.lessonData = await api("lesson", "GET", { course: state.route.course, lesson_id: state.route.lesson }, false);
+        body = watchHtml();
+      } else {
+        body = courseDetailHtml();
+      }
+    } catch (err) {
+      if (err.status === 401) {
+        toast("Log in to watch this lesson.");
+        return go({ view: "login" }, true);
+      }
+      body = `<div class="card"><p class="form-error">${esc(err.message)}</p><button type="button" class="btn btn-sm" data-go="catalog">← All courses</button></div>`;
     }
-    return go({ view: "login" }, true);
+    appEl().innerHTML = publicHeaderHtml() + `<main class="pub-wrap">${body}</main>`;
+    if (v === "watch" && state.lessonData && state.lessonData.source !== "other") mountPlayer(state.lessonData);
   } else if (v === "login" || v === "signup" || v === "forgot") {
     appEl().innerHTML = authCardHtml();
   } else {
@@ -1138,7 +1320,7 @@ async function renderView() {
       body = overviewView();
     }
     appEl().innerHTML = dashboardShell(body);
-    if (v === "watch" && state.lessonData) mountPlayer(state.lessonData);
+    if (v === "watch" && state.lessonData && state.lessonData.source !== "other") mountPlayer(state.lessonData);
   }
   bindInteractive();
 }
@@ -1423,6 +1605,9 @@ document.addEventListener("click", async (e) => {
   }
   const goBtn = e.target.closest("[data-go]");
   if (goBtn) {
+    e.preventDefault();
+    if (goBtn.dataset.go === "signup") state.authTab = "signup";
+    if (goBtn.dataset.go === "login") state.authTab = "login";
     return go({ view: goBtn.dataset.go, sem: Number(goBtn.dataset.sem || 0) });
   }
   const openC = e.target.closest("[data-open-course]");
@@ -1431,13 +1616,14 @@ document.addEventListener("click", async (e) => {
   }
   const watchC = e.target.closest("[data-watch-course]");
   if (watchC) {
-    if (!state.session) {
-      toast("Log in to watch lessons.");
-      return go({ view: "login" });
-    }
+    // the server decides: other channels' public videos play without log in, my own videos ask to log in
     return go({ view: "watch", course: watchC.dataset.watchCourse, lesson: watchC.dataset.watchLesson });
   }
   if (e.target.closest("[data-locked-msg]")) {
+    if (!state.session) {
+      toast("Log in to watch my own videos.");
+      return go({ view: "login" });
+    }
     return toast("Buy or enroll in this course first.");
   }
   const semPick = e.target.closest("[data-pick-sem]");

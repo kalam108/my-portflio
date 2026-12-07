@@ -14,7 +14,7 @@ const { httpError, notifyTelegram } = require("../utils/helpers");
 const ORDER = "order=sort.asc,created_at.asc";
 
 async function getPublicContent() {
-  const [profile, skills, education, courses, projects, caseStudies, gallery, study, learn] = await Promise.all([
+  const [profile, skills, education, courses, projects, caseStudies, gallery, study, learn, hackathons, hackOn] = await Promise.all([
     db(
       "profile?select=name,roles,intro,about,photo_url,course_label,location,interest,languages,email,phone,whatsapp,github_url,linkedin_url,facebook_url,youtube_url,cv_url,tools,hobbies,other_skills,experience,practicals_count&published=is.true&id=eq.1"
     ),
@@ -27,7 +27,12 @@ async function getPublicContent() {
     // Notes button on/off (empty until migration 007 is run → button stays hidden)
     db("study_settings?select=enabled&id=eq.1").catch(() => []),
     // Student portal button on/off (empty until migration 008 is run → button stays hidden)
-    db("learn_settings?select=enabled&id=eq.1").catch(() => [])
+    db("learn_settings?select=enabled&id=eq.1").catch(() => []),
+    // Hackathons section (empty until migration 012 is run → section stays hidden)
+    db(
+      "hackathons?select=id,name,organizer,topic,problem,place,event_date,duration,team_name,team_size,role,project_name,what_built,tools,result,prize,photos,certificate_url,github_url,demo_url,slides_url,video_url&published=is.true&order=sort.asc,event_date.desc.nullslast,created_at.desc"
+    ).catch(() => []),
+    db("profile?select=hackathons_enabled&id=eq.1").catch(() => [])
   ]);
 
   const published = new Set(caseStudies.map((c) => c.slug));
@@ -44,7 +49,8 @@ async function getPublicContent() {
     caseStudies,
     gallery,
     studyEnabled: Boolean(study[0] && study[0].enabled),
-    learnEnabled: Boolean(learn[0] && learn[0].enabled)
+    learnEnabled: Boolean(learn[0] && learn[0].enabled),
+    hackathons: hackOn[0] && hackOn[0].hackathons_enabled === false ? [] : hackathons
   };
 }
 

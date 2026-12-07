@@ -72,7 +72,9 @@ const ADMIN_TABLES = {
       hobbies: list(12, 80),
       other_skills: list(12, 80),
       experience: list(12, 120),
-      practicals_count: int(0, 999)
+      practicals_count: int(0, 999),
+      // Admin → Hackathons switch (needs migration 012)
+      hackathons_enabled: bool
     }
   },
   skills: {
@@ -149,6 +151,42 @@ const ADMIN_TABLES = {
   gallery: {
     fields: { image_url: url, caption: text(150), sort: int(0, 9999), published: bool },
     required: ["image_url"]
+  },
+  // ---------- Hackathons & Achievements (needs migration 012) ----------
+  hackathons: {
+    fields: {
+      name: text(150),
+      organizer: text(150),
+      topic: (v) => text(60)(v) || "Open theme",
+      problem: text(1500),
+      place: text(120),
+      event_date: (v) => {
+        const s = T(v);
+        if (!s) return null;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw httpError(400, "Date must look like 2026-11-14.");
+        return s;
+      },
+      duration: text(30),
+      team_name: text(100),
+      team_size: int(1, 20),
+      role: text(100),
+      project_name: text(120),
+      what_built: text(1500),
+      tools: list(20, 40),
+      result: oneOf("participant", "winner", "runner_up", "third", "top10"),
+      prize: text(150),
+      // up to 8 photo links; each must be a normal https:// link
+      photos: (v) => (Array.isArray(v) ? v : []).slice(0, 8).map(url).filter(Boolean),
+      certificate_url: url,
+      github_url: url,
+      demo_url: url,
+      slides_url: url,
+      video_url: url,
+      sort: int(0, 9999),
+      published: bool
+    },
+    required: ["name"],
+    order: "sort.asc,event_date.desc.nullslast,created_at.desc"
   },
   website_requests: {
     fields: { status: oneOf("new", "contacted", "done", "rejected") },

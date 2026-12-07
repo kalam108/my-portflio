@@ -40,6 +40,7 @@
           <li><a href="#skills" class="nav-link">Skills</a></li>
           <li><a href="#about" class="nav-link">About</a></li>
           <li><a href="#courses" class="nav-link">Courses</a></li>
+          <li data-hack-link hidden><a href="#hackathons" class="nav-link">Hackathons</a></li>
           <li><a href="#gallery" class="nav-link">Gallery</a></li>
           <li><a href="#contact" class="nav-link">Contact</a></li>
         </ul>
@@ -72,6 +73,7 @@
         <li><a href="#skills">Skills</a></li>
         <li><a href="#about">About</a></li>
         <li><a href="#education">Education</a></li>
+        <li data-hack-link hidden><a href="#hackathons">Hackathons</a></li>
         <li><a href="#gallery">Gallery</a></li>
       </ul>
     </nav>
@@ -231,6 +233,19 @@
         </div>
 
         <div class="courses-grid" id="coursesGrid"></div>
+      </div>
+    </section>
+
+    <!-- ===== Hackathons & Achievements (Admin → Hackathons; hidden when empty or switched off) ===== -->
+    <section id="hackathons" hidden>
+      <div class="container">
+        <h2 class="section-title">Hackathons &amp; <span>Achievements</span></h2>
+        <p class="section-subtitle">
+          Every hackathon I joined — the topic, what we built, the tools, the result and the photos.
+        </p>
+        <div class="hack-stats" id="hackStats"></div>
+        <div class="filter-bar hack-filter" id="hackFilter" role="group" aria-label="Filter hackathons by topic"></div>
+        <div class="hack-grid" id="hackGrid"></div>
       </div>
     </section>
 
@@ -606,6 +621,24 @@
         </button>
       </div>
       <div class="modal-body" id="caseStudyRoot"></div>
+    </div>
+  </div>
+
+  <!-- ===== Hackathon details popup ===== -->
+  <div class="modal hack-modal" id="hackModal" role="dialog" aria-modal="true" aria-labelledby="hackModalTitle"
+    aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="hackModalTitle">Hackathon</h3>
+        <button type="button" class="modal-close" aria-label="Close hackathon details">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body" id="hackRoot"></div>
     </div>
   </div>
 
