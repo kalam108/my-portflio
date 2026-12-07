@@ -35,6 +35,14 @@ create table if not exists public.hackathons (
 );
 create index if not exists hackathons_sort_idx on public.hackathons (published, sort, created_at);
 
+-- needed by the trigger below (same as in 001; safe if it already exists)
+create or replace function public.set_updated_at()
+returns trigger language plpgsql as $$
+begin
+  new.updated_at = now();
+  return new;
+end $$;
+
 drop trigger if exists hackathons_updated_at on public.hackathons;
 create trigger hackathons_updated_at before update on public.hackathons
   for each row execute function public.set_updated_at();

@@ -38,6 +38,14 @@ create table if not exists public.learn_faq (
 );
 create index if not exists learn_faq_sort_idx on public.learn_faq (published, sort, created_at);
 
+-- needed by the trigger below (same as in 001; safe if it already exists)
+create or replace function public.set_updated_at()
+returns trigger language plpgsql as $$
+begin
+  new.updated_at = now();
+  return new;
+end $$;
+
 drop trigger if exists learn_faq_updated_at on public.learn_faq;
 create trigger learn_faq_updated_at before update on public.learn_faq
   for each row execute function public.set_updated_at();
