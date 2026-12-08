@@ -23,6 +23,8 @@ module.exports = handler(async (req, res) => {
     }
     if (action === "catalog") return send(res, 200, await learnService.getCatalog());
     if (action === "course") return send(res, 200, await learnService.getCourse(q.slug || q.course, req));
+    // public: check a certificate ID (from its QR)
+    if (action === "verify") return send(res, 200, await learnService.verifyCertificate(q.code));
 
     if (action === "me") return send(res, 200, await learnService.getMe(req));
     if (action === "lesson") {
@@ -41,6 +43,10 @@ module.exports = handler(async (req, res) => {
     if (action === "notifications") {
       const ctx = await learnService.requireStudent(req);
       return send(res, 200, await learnService.getNotifications(ctx.student));
+    }
+    if (action === "certificates") {
+      const ctx = await learnService.requireStudent(req);
+      return send(res, 200, await learnService.myCertificates(ctx.student));
     }
     throw httpError(400, "Unknown action.");
   }
@@ -69,6 +75,8 @@ module.exports = handler(async (req, res) => {
   if (action === "device-logout") return send(res, 200, await learnService.logoutDevice(ctx.student, b.id));
   if (action === "profile") return send(res, 200, await learnService.updateProfile(ctx.student, b));
   if (action === "notifications-read") return send(res, 200, await learnService.markNotificationsRead(ctx.student));
+  if (action === "review") return send(res, 200, await learnService.saveReview(ctx.student, b));
+  if (action === "certificate") return send(res, 200, await learnService.issueCertificate(ctx.student, b));
 
   throw httpError(400, "Unknown action.");
 });

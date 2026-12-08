@@ -5,6 +5,19 @@
 // =========================================
 
 import { escapeHtml as esc, sanitizeUrl } from "./components/utils.js";
+import {
+  starsHtml,
+  reviewsCardHtml,
+  certificateHtml,
+  drawQrs,
+  fitCertificates,
+  verifyUrl,
+  linkedInUrl,
+  longDate,
+  hoursText,
+  setSeo,
+  courseJsonLd
+} from "./learn-extras.js";
 
 const SESSION_KEY = "kalam_student_session";
 const DEVICE_KEY = "kalam_student_device";
@@ -47,7 +60,12 @@ const state = {
   me: null,
   catalog: null,
   catalogTab: "courses",
-  route: { view: "catalog", course: "", lesson: "", sem: 0 },
+  route: { view: "catalog", course: "", lesson: "", sem: 0, code: "" },
+  lpFilter: "all", // Learn page chips: all | free | paid | soon
+  lpQuery: "",
+  certData: null,
+  verifyData: null,
+  myCerts: null,
   courseData: null,
   lessonData: null,
   notesData: null,
@@ -246,22 +264,26 @@ function destroyPlayer() {
 
 function readRouteFromUrl() {
   const q = new URLSearchParams(window.location.search);
+  // learn.html?verify=KLC-XXXX-XXXX — public certificate check (from the QR)
+  if (q.get("verify") !== null) return { view: "verify", course: "", lesson: "", sem: 0, code: q.get("verify") || "" };
   const view = q.get("view") || (state.session ? "overview" : "catalog");
   return {
     view,
     course: q.get("course") || "",
     lesson: q.get("lesson") || "",
-    sem: Number(q.get("sem") || 0)
+    sem: Number(q.get("sem") || 0),
+    code: ""
   };
 }
 
 function go(next, replace = false) {
   destroyPlayer();
   closeSheet();
-  const r = Object.assign({ view: "catalog", course: "", lesson: "", sem: 0 }, next);
+  const r = Object.assign({ view: "catalog", course: "", lesson: "", sem: 0, code: "" }, next);
   state.route = r;
   const q = new URLSearchParams();
-  if (r.view) q.set("view", r.view);
+  if (r.view === "verify") q.set("verify", r.code || "");
+  else if (r.view) q.set("view", r.view);
   if (r.course) q.set("course", r.course);
   if (r.lesson) q.set("lesson", r.lesson);
   if (r.sem) q.set("sem", String(r.sem));
@@ -325,13 +347,18 @@ function courseCardHtml(c) {
   const isNew = c.created_at && Date.now() - new Date(c.created_at).getTime() < 14 * 86400000;
   const badge = starts ? `⚡ ${starts}` : !Number(c.price) ? "Free" : isNew ? "New" : "";
   const badgeCls = starts ? "lp-badge-soon" : !Number(c.price) ? "lp-badge-free" : "lp-badge-new";
+  const rt = c.rating || {};
+  const find = `${c.title} ${c.tagline || ""} ${c.description || ""}`.toLowerCase();
   return (
-    `<button type="button" class="card lp-course" data-open-course="${esc(c.slug)}">` +
+    `<button type="button" class="card lp-course" data-open-course="${esc(c.slug)}" data-find="${esc(find)}" data-kind="${Number(c.price) ? "paid" : "free"}" data-soon="${starts ? 1 : 0}">` +
     `<span class="lp-cover">${sanitizeUrl(c.cover_url) ? `<img src="${esc(sanitizeUrl(c.cover_url))}" alt="" loading="lazy">` : "🎬"}` +
     (badge ? `<span class="lp-badge ${badgeCls}">${esc(badge)}</span>` : "") +
     "</span>" +
     `<span class="lp-course-body"><b class="lp-course-title">${esc(c.title)}</b>` +
     (c.tagline ? `<span class="muted lp-tagline">${esc(c.tagline)}</span>` : "") +
+    (rt.count
+      ? `<span class="lp-rate"><b>${Number(rt.avg).toFixed(1)}</b> ${starsHtml(rt.avg, 13)} <span class="muted">(${rt.count})</span>${c.students ? ` <span class="muted">· ${c.students} students</span>` : ""}</span>`
+      : "") +
     `<span class="muted lp-meta">▶ ${c.lesson_count} ${c.lesson_count === 1 ? "lesson" : "lessons"}${c.total_duration_sec ? " · " + esc(fmtTotal(c.total_duration_sec)) : ""}${c.public_count ? ` · ${c.public_count} free` : ""}</span>` +
     `<span class="lp-course-foot"><span class="lp-price-box">${priceHtml(c)}</span><span class="lp-view">View →</span></span>` +
     "</span></button>"
@@ -389,7 +416,18 @@ function catalogHtml() {
   const grid =
     '<section class="lp-section" id="lpCourses">' +
     sectionHead("Courses", "Pick a course and start today", "Price, lessons and start date are on every card. Open a card to see all lessons.") +
-    (courses.length ? `<div class="lp-grid">${courses.map(courseCardHtml).join("")}</div>` : '<div class="card empty">No courses yet. Please check again soon.</div>') +
+    (courses.length
+      ? '<div class="lp-tools">' +
+        `<label class="lp-search">${svg('<circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path>', 18)}` +
+        `<input type="search" id="lpSearch" placeholder="Search courses — e.g. HTML, C, Python…" aria-label="Search courses" value="${esc(state.lpQuery)}" autocomplete="off"></label>` +
+        '<div class="lp-chips" role="group" aria-label="Filter courses">' +
+        [["all", "All"], ["free", "Free"], ["paid", "Paid"], ["soon", "Starting soon"]]
+          .map(([k, t]) => `<button type="button" class="lp-fchip${state.lpFilter === k ? " on" : ""}" data-lpf="${k}" aria-pressed="${state.lpFilter === k}">${t}</button>`)
+          .join("") +
+        "</div></div>" +
+        `<div class="lp-grid">${courses.map(courseCardHtml).join("")}</div>` +
+        '<div class="card empty lp-none" id="lpNone" hidden>No course matches. Try another word or “All”.</div>'
+      : '<div class="card empty">No courses yet. Please check again soon.</div>') +
     "</section>";
 
   // BCA Notes live on the home page popup (access code, one semester, one device) — this card just leads there
@@ -444,10 +482,6 @@ function catalogHtml() {
         "</section>"
       : "";
 
-  const cta = state.session
-    ? ""
-    : '<section class="lp-section"><div class="card cta-card"><div><b>One free account for all courses</b><p class="muted" style="margin:2px 0 0">Log in to open my own videos, track progress and continue where you stopped.</p></div><button type="button" class="btn" data-go="signup">Log in / Sign up</button></div></section>';
-
   return (
     publicHeaderHtml() +
     '<main class="pub-wrap lp">' +
@@ -459,7 +493,6 @@ function catalogHtml() {
     free +
     whyHtml +
     faqHtml +
-    cta +
     "</main>" +
     '<footer class="lp-foot">© ' + new Date().getFullYear() + ' Kalam Kumar Chaudhary · <a href="/index.html">Portfolio</a></footer>'
   );
@@ -768,7 +801,72 @@ function progressView() {
 }
 
 function certificatesView() {
-  return '<h1 style="margin:0 0 14px;font-size:24px">Certificates</h1><div class="card empty">Finish a course to get a certificate.</div>';
+  const list = state.myCerts || [];
+  const slugOf = Object.fromEntries(((state.catalog && state.catalog.courses) || []).map((c) => [c.id, c.slug]));
+  if (!list.length) {
+    return '<h1 style="margin:0 0 14px;font-size:24px">Certificates</h1><div class="card empty">🎓 Finish every lesson of a course to get a certificate with your name, an ID and a QR code.</div>';
+  }
+  return (
+    '<h1 style="margin:0 0 14px;font-size:24px">Certificates</h1><div class="cert-list">' +
+    list
+      .map(
+        (x) =>
+          `<div class="card cert-row"><span class="cert-row-icon" aria-hidden="true">🎓</span><div class="grow"><b>${esc(x.course_title)}</b>` +
+          `<div class="muted">${esc(x.code)} · ${esc(longDate(x.issued_at))}</div></div>` +
+          (slugOf[x.course_id] ? `<button type="button" class="btn btn-sm" data-go-cert="${esc(slugOf[x.course_id])}">View</button>` : `<a class="btn btn-sm btn-ghost" href="${esc(verifyUrl(x.code))}">Open</a>`) +
+          "</div>"
+      )
+      .join("") +
+    "</div>"
+  );
+}
+
+// after the last lesson: the certificate + Download PDF / LinkedIn / share link + review box
+function certificatePageHtml() {
+  const cert = state.certData;
+  const data = state.courseData || {};
+  const c = data.course || {};
+  return (
+    `<div class="no-print" style="margin-bottom:14px"><button type="button" class="btn btn-ghost btn-sm" data-open-course="${esc(c.slug || "")}">← Back to course</button></div>` +
+    '<div class="cert-page">' +
+    '<div class="card cert-done no-print"><span aria-hidden="true">🎉</span><div><b>You finished the course!</b>' +
+    `<p class="muted">All ${Number(cert.lessons) || 0} lessons are done. Your certificate is ready.</p></div></div>` +
+    certificateHtml(cert) +
+    '<div class="cert-acts no-print">' +
+    '<button type="button" class="btn" data-cert-print>⬇ Download PDF</button>' +
+    `<a class="btn btn-ghost" href="${esc(linkedInUrl(cert))}" target="_blank" rel="noopener noreferrer">in Add to LinkedIn</a>` +
+    `<button type="button" class="btn btn-ghost" data-copy="${esc(verifyUrl(cert.code))}">🔗 Copy share link</button></div>` +
+    '<div class="cert-two no-print">' +
+    `<div class="card"><b>Anyone can check it is real</b><p class="muted" style="margin:4px 0 0">Scan the QR or open <b>learn.html?verify=${esc(cert.code)}</b> — it shows the name, course and date.</p></div>` +
+    (c.id ? `<div class="card">${reviewsFormOnly(c, data)}</div>` : "") +
+    "</div></div>"
+  );
+}
+
+function reviewsFormOnly(c, data) {
+  // same form as the course page; posting it refreshes the course reviews
+  const html = reviewsCardHtml(c, { reviews: [], my_review: data.my_review }, true);
+  const m = html.match(/<form[\s\S]*<\/form>/);
+  return m ? m[0] : "";
+}
+
+// learn.html?verify=CODE — public page that says if a certificate is real
+function verifyHtml() {
+  const v = state.verifyData;
+  const form =
+    '<form class="card verify-form" id="verifyForm" novalidate><b>Check a certificate</b>' +
+    `<div class="verify-row"><input type="text" id="verifyCode" placeholder="KLC-XXXX-XXXX" maxlength="13" value="${esc(state.route.code || "")}" aria-label="Certificate ID" autocomplete="off">` +
+    '<button type="submit" class="btn">Check</button></div></form>';
+  if (!v) return form;
+  if (v.error) {
+    return `<div class="card verify-bad"><b>✗ Not found</b><p class="muted">${esc(v.error)}</p></div>` + form;
+  }
+  return (
+    '<div class="card verify-ok"><span aria-hidden="true">✓</span><div><b>This certificate is real</b>' +
+    `<p class="muted">Given by Kalam Learn to <b>${esc(v.student_name)}</b> for <b>${esc(v.course_title)}</b> on ${esc(longDate(v.issued_at))} · ${Number(v.lessons) || 0} lessons · ${esc(hoursText(v.duration_sec))}.</p></div></div>` +
+    certificateHtml(v) +
+    form
+  );
 }
 
 function paymentsView() {
@@ -851,39 +949,49 @@ function courseDetailHtml() {
     );
   };
 
+  const allDone = allLessons.length > 0 && allLessons.every((l) => doneSet.has(l.id));
+  const certBtn =
+    state.session && active && c.certificate_on && allDone
+      ? `<button type="button" class="btn btn-block cp-cert-btn" data-go-cert="${esc(c.slug)}">🎓 ${data.my_certificate ? "View your certificate" : "Get your certificate"}</button>`
+      : "";
+
   let enrollCard = "";
   if (allOther) {
     enrollCard =
-      '<div class="card"><span class="tag tag-blue">🌐 Free · public</span><h3 style="margin:8px 0">Watch without log in</h3>' +
+      '<span class="tag tag-blue">🌐 Free · public</span><h3 class="cp-buy-h">Watch without log in</h3>' +
       '<p class="muted">These are public YouTube videos from other channels. Their channel name and link are under every video.</p>' +
       (firstPreview ? `<button type="button" class="btn btn-block" data-watch-course="${esc(c.slug)}" data-watch-lesson="${esc(firstPreview.id)}">▶ Start watching</button>` : "") +
-      (state.session ? "" : '<p class="muted" style="margin:10px 0 0;font-size:13px">Log in only if you want your progress saved.</p>') +
-      "</div>";
+      (state.session ? "" : '<p class="muted" style="margin:10px 0 0;font-size:13px">Log in only if you want your progress saved.</p>');
   } else if (!state.session) {
     enrollCard =
-      `<div class="card"><div class="lp-price-box">${priceHtml(c)}</div>` +
-      (startsLabel(c) ? `<p style="margin:8px 0 0"><span class="tag tag-orange">⚡ ${esc(startsLabel(c))}</span></p>` : "") +
+      `<div class="lp-price-box cp-price">${priceHtml(c)}</div>` +
+      (startsLabel(c) ? `<p class="cp-soon">⚡ Batch ${esc(startsLabel(c).toLowerCase())}</p>` : "") +
       `<p class="muted">Log in or create a free account to join this course.${allLessons.some(isOther) ? " 🌐 Public lessons play without log in." : ""}</p>` +
-      `<button type="button" class="btn btn-block" data-go="login">Log in / Sign up</button></div>`;
+      `<button type="button" class="btn btn-block" data-go="signup">${Number(c.price) ? "Enroll now" : "Start free"}</button>` +
+      '<button type="button" class="btn btn-ghost btn-block cp-login" data-go="login">I already have an account</button>';
   } else if (active) {
     const next = allLessons.find((l) => !doneSet.has(l.id)) || allLessons[0];
+    const pct = allLessons.length ? Math.round((doneSet.size * 100) / allLessons.length) : 0;
     enrollCard =
-      '<div class="card"><span class="tag tag-green">✓ Enrolled</span><h3 style="margin:8px 0">Your course is open</h3>' +
+      '<span class="tag tag-green">✓ Enrolled</span><h3 class="cp-buy-h">Your course is open</h3>' +
+      `<div class="cp-prog"><span style="width:${pct}%"></span></div><p class="muted cp-prog-t">${Math.min(doneSet.size, allLessons.length)} of ${allLessons.length} lessons done</p>` +
       (enr.expires_at ? `<p class="muted">Access until ${esc(fmtDate(enr.expires_at))}</p>` : '<p class="muted">Lifetime access</p>') +
-      (next ? `<button type="button" class="btn btn-block" data-watch-course="${esc(c.slug)}" data-watch-lesson="${esc(next.id)}">Continue →</button>` : "") +
-      "</div>";
+      certBtn +
+      (next && !allDone ? `<button type="button" class="btn btn-block" data-watch-course="${esc(c.slug)}" data-watch-lesson="${esc(next.id)}">Continue →</button>` : "");
   } else if (enr && enr.status === "waiting") {
     enrollCard =
-      '<div class="card"><span class="tag tag-orange">⏳ Waiting for approval</span><h3 style="margin:8px 0">Request sent</h3><p class="muted">Kalam will check your payment screenshot and open the course on your account shortly.</p></div>';
+      '<span class="tag tag-orange">⏳ Waiting for approval</span><h3 class="cp-buy-h">Request sent</h3><p class="muted">Kalam will check your payment screenshot and open the course on your account shortly.</p>';
   } else if (Number(c.price) === 0) {
     enrollCard =
-      `<div class="card"><span class="tag tag-green">Free</span><h3 style="margin:8px 0">Full course access</h3><button type="button" class="btn btn-block" id="startFreeBtn" data-course-id="${esc(c.id)}">Start free</button></div>`;
+      `<div class="lp-price-box cp-price">${priceHtml(c)}</div><h3 class="cp-buy-h">Full course access</h3><button type="button" class="btn btn-block" id="startFreeBtn" data-course-id="${esc(c.id)}">Start free</button>`;
   } else {
     const pay = data.payment || {};
     enrollCard =
-      `<form class="card" id="paidEnrollForm" data-course-id="${esc(c.id)}" style="display:flex;flex-direction:column;gap:12px" novalidate>` +
-      `<div><span class="tag">Rs ${c.price}</span><h3 style="margin:6px 0 4px">Pay &amp; send screenshot</h3></div>` +
-      (sanitizeUrl(pay.qr_url) ? `<img src="${esc(sanitizeUrl(pay.qr_url))}" alt="Payment QR" style="max-width:220px;border-radius:12px;border:1px solid var(--border)">` : "") +
+      `<div class="lp-price-box cp-price">${priceHtml(c)}</div>` +
+      (startsLabel(c) ? `<p class="cp-soon">⚡ Batch ${esc(startsLabel(c).toLowerCase())}</p>` : "") +
+      `<form id="paidEnrollForm" data-course-id="${esc(c.id)}" style="display:flex;flex-direction:column;gap:12px" novalidate>` +
+      '<h3 class="cp-buy-h" style="margin:0">Pay &amp; send screenshot</h3>' +
+      (sanitizeUrl(pay.qr_url) ? `<img src="${esc(sanitizeUrl(pay.qr_url))}" alt="Payment QR" loading="lazy" style="max-width:220px;border-radius:12px;border:1px solid var(--border)">` : "") +
       `<p class="muted" style="margin:0">${esc(pay.note || "")}</p>` +
       '<label>Payment screenshot *<input type="file" id="payShot" accept="image/jpeg,image/png,image/webp" required></label>' +
       '<label>Promo code (optional)<input type="text" id="payPromo" maxlength="40"></label>' +
@@ -891,19 +999,75 @@ function courseDetailHtml() {
       '<button type="submit" class="btn btn-block" id="payBtn">Send request</button></form>';
   }
 
+  const pdfs = allLessons.filter((l) => l.kind === "pdf").length;
+  const vids = allLessons.length - pdfs;
+  const includes = [
+    `▶ ${vids} video ${vids === 1 ? "lesson" : "lessons"}${c.total_duration_sec ? " · " + fmtTotal(c.total_duration_sec) : ""}`,
+    pdfs ? `📄 ${pdfs} PDF ${pdfs === 1 ? "note" : "notes"}` : "",
+    "📱 Phone + laptop",
+    allOther ? "" : Number(c.access_days) ? `⏳ Access for ${c.access_days >= 30 ? Math.round(c.access_days / 30) + " months" : c.access_days + " days"}` : "⏳ Lifetime access",
+    c.certificate_on ? "🎓 Certificate when you finish" : ""
+  ].filter(Boolean);
+
+  const cover = sanitizeUrl(c.cover_url);
+  const buy =
+    '<div class="card cp-buy">' +
+    `<div class="cp-cover">${cover ? `<img src="${esc(cover)}" alt="${esc(c.title)}" loading="lazy" decoding="async">` : '<span aria-hidden="true">🎬</span>'}` +
+    (firstPreview ? `<button type="button" class="cp-play" data-watch-course="${esc(c.slug)}" data-watch-lesson="${esc(firstPreview.id)}">▶ Watch free preview</button>` : "") +
+    "</div>" +
+    `<div class="cp-buy-body">${enrollCard}<ul class="cp-inc">${includes.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div></div>`;
+
+  const rt = c.rating || {};
+  const t = data.teacher || {};
+  const updated = c.updated_at ? new Date(c.updated_at).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : "";
+  const hero =
+    '<section class="cp-hero"><div class="cp-hero-in">' +
+    `<button type="button" class="cp-back" data-go="${state.session ? "courses" : "catalog"}">← All courses</button>` +
+    `<h1>${esc(c.title)}</h1>` +
+    (c.tagline ? `<p class="cp-tag">${esc(c.tagline)}</p>` : "") +
+    '<div class="cp-meta">' +
+    (rt.count ? `<a href="#cpReviews" class="cp-rate"><b>${Number(rt.avg).toFixed(1)}</b> ${starsHtml(rt.avg, 14)} <span>(${rt.count} ${rt.count === 1 ? "review" : "reviews"})</span></a>` : "") +
+    (c.students ? `<span>👥 ${c.students} ${c.students === 1 ? "student" : "students"}</span>` : "") +
+    `<span>▶ ${c.lesson_count} ${c.lesson_count === 1 ? "lesson" : "lessons"}${c.total_duration_sec ? " · " + esc(fmtTotal(c.total_duration_sec)) : ""}</span>` +
+    (updated ? `<span>🗓 Updated ${esc(updated)}</span>` : "") +
+    (c.certificate_on ? "<span>🎓 Certificate</span>" : "") +
+    "</div>" +
+    `<div class="cp-by">${sanitizeUrl(t.photo_url) ? `<img src="${esc(sanitizeUrl(t.photo_url))}" alt="" loading="lazy">` : ""}<span>By <b>${esc(t.name || "Kalam Kumar Chaudhary")}</b></span></div>` +
+    "</div></section>";
+
+  const learn = (c.what_you_learn || []).length
+    ? `<section class="card cp-card"><h2>What you will learn</h2><div class="cp-learn">${c.what_you_learn.map((x) => `<span><b>✓</b>${esc(x)}</span>`).join("")}</div></section>`
+    : "";
+  const about = c.description ? `<section class="card cp-card"><h2>About this course</h2><p class="muted cp-desc">${esc(c.description)}</p></section>` : "";
+  const chapterBox = (title, lessons, open) => {
+    const secs = lessons.reduce((a, l) => a + Number(l.duration_sec || 0), 0);
+    return (
+      `<details class="cp-ch"${open ? " open" : ""}><summary><b>${esc(title)}</b><span class="muted">${lessons.length} ${lessons.length === 1 ? "lesson" : "lessons"}${secs ? " · " + esc(fmtTotal(secs)) : ""}</span></summary>` +
+      `<div class="lesson-list">${lessons.map(renderLessonRow).join("")}</div></details>`
+    );
+  };
+  const chs = [
+    ...(c.chapters || []).map((ch, i) => chapterBox(ch.title, ch.lessons || [], i === 0)),
+    ...(c.unassigned_lessons && c.unassigned_lessons.length ? [chapterBox("Lessons", c.unassigned_lessons, !(c.chapters || []).length)] : [])
+  ];
+  const content =
+    '<section class="card cp-card"><div class="cp-row"><h2>Course content</h2>' +
+    `<span class="muted">${(c.chapters || []).length ? `${c.chapters.length} ${c.chapters.length === 1 ? "chapter" : "chapters"} · ` : ""}${c.lesson_count} lessons${c.total_duration_sec ? " · " + esc(fmtTotal(c.total_duration_sec)) : ""}</span></div>` +
+    `<div class="cp-chs">${chs.join("") || '<p class="muted">Lessons are coming soon.</p>'}</div></section>`;
+  const req = (c.requirements || []).length
+    ? `<section class="card cp-card"><h2>Before you start</h2><ul class="cp-req">${c.requirements.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>`
+    : "";
+  const teacher =
+    '<section class="card cp-card"><h2>Your teacher</h2><div class="cp-teacher">' +
+    (sanitizeUrl(t.photo_url) ? `<img src="${esc(sanitizeUrl(t.photo_url))}" alt="${esc(t.name || "Teacher")}" loading="lazy" decoding="async">` : "") +
+    `<div><b>${esc(t.name || "Kalam Kumar Chaudhary")}</b>${(t.roles || []).length ? `<div class="muted">${esc(t.roles.join(" · "))}</div>` : ""}<a href="/index.html" class="cp-port">View portfolio ↗</a></div></div></section>`;
+  const reviews = reviewsCardHtml(c, data, Boolean(state.session && active));
+
   return (
-    `<div style="margin-bottom:14px"><button type="button" class="btn btn-ghost btn-sm" data-go="${state.session ? "courses" : "catalog"}">← Back</button></div>` +
-    '<div class="course-layout"><div>' +
-    `<div class="preview-cover">${
-      sanitizeUrl(c.cover_url) ? `<img src="${esc(sanitizeUrl(c.cover_url))}" alt="${esc(c.title)}">` : ""
-    }${firstPreview ? `<button type="button" class="preview-btn" data-watch-course="${esc(c.slug)}" data-watch-lesson="${esc(firstPreview.id)}">▶ Play preview</button>` : ""}</div>` +
-    `<div class="pill-row"><span class="tag">${c.lesson_count} lessons</span><span class="tag">${esc(fmtTotal(c.total_duration_sec))}</span></div>` +
-    `<h1 style="margin:0 0 8px;font-size:26px">${esc(c.title)}</h1>` +
-    (c.tagline ? `<p style="margin:0 0 8px;font-weight:600">${esc(c.tagline)}</p>` : "") +
-    `<p class="muted" style="white-space:pre-line">${esc(c.description || "")}</p>` +
-    (c.chapters || []).map((ch) => `<div class="card chapter-box"><h3>${esc(ch.title)}</h3><div class="lesson-list">${(ch.lessons || []).map(renderLessonRow).join("")}</div></div>`).join("") +
-    (c.unassigned_lessons && c.unassigned_lessons.length ? `<div class="card chapter-box"><h3>Lessons</h3><div class="lesson-list">${c.unassigned_lessons.map(renderLessonRow).join("")}</div></div>` : "") +
-    `</div><div>${enrollCard}</div></div>`
+    '<div class="cp">' +
+    hero +
+    `<div class="cp-body"><aside class="cp-side">${buy}</aside><div class="cp-main">${learn}${about}${content}${req}${teacher}${reviews}</div></div>` +
+    "</div>"
   );
 }
 
@@ -1084,6 +1248,12 @@ async function mountPlayer(les) {
       if (r.completed && !marked90) {
         marked90 = true;
         toast("Lesson marked completed ✓");
+        api("course", "GET", { slug: state.route.course }, true)
+          .then((d) => {
+            state.courseData = d;
+            offerCertificate();
+          })
+          .catch(() => {});
         const mb = document.getElementById("markDoneBtn");
         if (mb) {
           mb.dataset.done = "1";
@@ -1246,15 +1416,58 @@ async function logoutStudent() {
   go({ view: "catalog" }, true);
 }
 
+// per-course title, description and Course data for Google
+function courseSeo() {
+  const c = state.courseData && state.courseData.course;
+  if (!c || state.route.view !== "course") return;
+  const url = `${window.location.origin}/learn.html?view=course&course=${encodeURIComponent(c.slug)}`;
+  setSeo({ title: `${c.title} | Kalam. Learn`, description: c.tagline || c.description || c.title, jsonLd: courseJsonLd(c, url) });
+}
+
+// Learn page search + chips: hide cards that do not match (no reload, the typing box keeps focus)
+function applyLpFilter() {
+  const words = state.lpQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  let shown = 0;
+  document.querySelectorAll(".lp-grid .lp-course").forEach((card) => {
+    const f = state.lpFilter;
+    const okChip = f === "all" || (f === "soon" ? card.dataset.soon === "1" : card.dataset.kind === f);
+    const okWord = words.every((w) => (card.dataset.find || "").includes(w));
+    card.hidden = !(okChip && okWord);
+    if (!card.hidden) shown++;
+  });
+  const none = document.getElementById("lpNone");
+  if (none) none.hidden = shown > 0 || !document.querySelector(".lp-grid .lp-course");
+}
+
 async function renderView() {
   const v = state.route.view;
   // Video courses are shown only after log in. BCA Notes are NOT in the portal:
   // they open with an access code from the 📚 button on the home page.
   if (v === "notes") return go({ view: "courses" }, true);
+  setSeo({ noindex: v !== "catalog" && v !== "course" });
+  if (v === "verify") {
+    // public: anyone (an employer, a college) can check a certificate ID from its QR
+    const code = String(state.route.code || "").trim().toUpperCase();
+    state.verifyData = null;
+    if (code) {
+      try {
+        state.verifyData = await api("verify", "GET", { code }, false);
+      } catch (err) {
+        state.verifyData = { error: err.message };
+      }
+    }
+    setSeo({ title: "Check a certificate | Kalam. Learn", noindex: true });
+    appEl().innerHTML = publicHeaderHtml() + `<main class="pub-wrap verify-wrap">${verifyHtml()}</main>`;
+    fitCertificates();
+    drawQrs();
+    return bindInteractive();
+  }
   if (v === "catalog") {
     // the public Learn page: courses with price, free videos, FAQ (also open for logged-in students)
     if (!state.catalog) state.catalog = await api("catalog", "GET", null, false).catch(() => ({ enabled: false }));
+    setSeo({});
     appEl().innerHTML = catalogHtml();
+    applyLpFilter();
   } else if (!state.session && (v === "course" || v === "watch")) {
     // before log in: course pages and other channels' public videos still open
     let body = "";
@@ -1275,7 +1488,8 @@ async function renderView() {
       }
       body = `<div class="card"><p class="form-error">${esc(err.message)}</p><button type="button" class="btn btn-sm" data-go="catalog">← All courses</button></div>`;
     }
-    appEl().innerHTML = publicHeaderHtml() + `<main class="pub-wrap">${body}</main>`;
+    courseSeo();
+    appEl().innerHTML = publicHeaderHtml() + `<main class="pub-wrap${v === "course" ? " pub-course" : ""}">${body}</main>`;
     if (v === "watch" && state.lessonData && state.lessonData.source !== "other") mountPlayer(state.lessonData);
   } else if (v === "login" || v === "signup" || v === "forgot") {
     appEl().innerHTML = authCardHtml();
@@ -1298,13 +1512,27 @@ async function renderView() {
       state.notifications = await api("notifications", "GET", null, true);
       body = notificationsView();
     } else if (v === "progress") body = progressView();
-    else if (v === "certificates") body = certificatesView();
+    else if (v === "certificates") {
+      state.myCerts = await api("certificates", "GET", null, true).catch(() => []);
+      body = certificatesView();
+    } else if (v === "certificate") {
+      try {
+        if (!state.courseData || state.courseData.course.slug !== state.route.course) {
+          state.courseData = await api("course", "GET", { slug: state.route.course }, true);
+        }
+        state.certData = await api("certificate", "POST", { course_id: state.courseData.course.id }, true);
+        body = certificatePageHtml();
+      } catch (err) {
+        body = `<div class="card"><p class="form-error">${esc(err.message)}</p><button type="button" class="btn btn-sm" data-open-course="${esc(state.route.course)}">← Back to course</button></div>`;
+      }
+    }
     else if (v === "payments") body = paymentsView();
     else if (v === "settings") {
       state.devices = await api("devices", "GET", null, true);
       body = settingsView();
     } else if (v === "course") {
       state.courseData = await api("course", "GET", { slug: state.route.course }, true);
+      courseSeo();
       body = courseDetailHtml();
     } else if (v === "watch") {
       if (!state.courseData || state.courseData.course.slug !== state.route.course) {
@@ -1320,6 +1548,10 @@ async function renderView() {
       body = overviewView();
     }
     appEl().innerHTML = dashboardShell(body);
+    if (v === "certificate") {
+      fitCertificates();
+      drawQrs();
+    }
     if (v === "watch" && state.lessonData && state.lessonData.source !== "other") mountPlayer(state.lessonData);
   }
   bindInteractive();
@@ -1573,6 +1805,50 @@ function bindInteractive() {
     };
   }
 
+  const lps = document.getElementById("lpSearch");
+  if (lps) {
+    lps.oninput = () => {
+      state.lpQuery = lps.value;
+      applyLpFilter();
+    };
+  }
+
+  const rvf = document.getElementById("reviewForm");
+  if (rvf) {
+    rvf.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const err = rvf.querySelector("#rvErr");
+      const stars = Number(rvf.querySelector("#rvStars").value);
+      if (!stars) {
+        err.textContent = "Tap 1 to 5 stars first.";
+        return;
+      }
+      err.textContent = "";
+      const btn = rvf.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      try {
+        await api("review", "POST", { course_id: rvf.dataset.courseId, stars, body: rvf.querySelector("#rvBody").value.trim() }, true);
+        toast("Thank you! Your review is posted ✓");
+        state.courseData = await api("course", "GET", { slug: state.route.course }, true);
+        if (state.route.view === "course") renderView();
+        else btn.textContent = "Update review";
+      } catch (ex) {
+        err.textContent = ex.message;
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
+
+  const vf = document.getElementById("verifyForm");
+  if (vf) {
+    vf.onsubmit = (ev) => {
+      ev.preventDefault();
+      const code = vf.querySelector("#verifyCode").value.trim().toUpperCase();
+      if (code) go({ view: "verify", code });
+    };
+  }
+
   const mdb = document.getElementById("markDoneBtn");
   if (mdb && state.lessonData) {
     mdb.onclick = async () => {
@@ -1584,6 +1860,7 @@ function bindInteractive() {
         state.courseData = await api("course", "GET", { slug: state.route.course }, true);
         mdb.dataset.done = nextDone ? "1" : "0";
         mdb.textContent = nextDone ? "✓ Completed" : "✓ Mark completed";
+        offerCertificate();
       } catch (ex) {
         toast(ex.message, true);
       }
@@ -1591,7 +1868,62 @@ function bindInteractive() {
   }
 }
 
+// last lesson done → show "Get your certificate" under the video
+function offerCertificate() {
+  const d = state.courseData;
+  if (!d || !d.course || !d.course.certificate_on || state.route.view !== "watch") return;
+  const c = d.course;
+  const all = [...(c.chapters || []).flatMap((ch) => ch.lessons || []), ...(c.unassigned_lessons || [])];
+  const done = new Set((d.progress || []).filter((p) => p.completed_at).map((p) => p.lesson_id));
+  if (!all.length || !all.every((l) => done.has(l.id)) || document.getElementById("certOffer")) return;
+  const box = document.createElement("div");
+  box.className = "card cert-offer";
+  box.id = "certOffer";
+  box.innerHTML = `<span aria-hidden="true">🎓</span><div class="grow"><b>You finished every lesson!</b><p class="muted">Your certificate is ready.</p></div><button type="button" class="btn btn-sm" data-go-cert="${esc(c.slug)}">Get certificate</button>`;
+  const host = document.getElementById("markDoneBtn");
+  const anchor = host ? host.closest(".card") || host.parentElement : null;
+  if (anchor && anchor.parentElement) anchor.parentElement.insertBefore(box, anchor.nextSibling);
+  else (document.querySelector("main") || appEl()).prepend(box);
+}
+
 document.addEventListener("click", async (e) => {
+  const lpf = e.target.closest("[data-lpf]");
+  if (lpf) {
+    state.lpFilter = lpf.dataset.lpf;
+    document.querySelectorAll("[data-lpf]").forEach((b) => {
+      b.classList.toggle("on", b === lpf);
+      b.setAttribute("aria-pressed", String(b === lpf));
+    });
+    return applyLpFilter();
+  }
+  const star = e.target.closest("[data-star]");
+  if (star) {
+    const form = star.closest("form");
+    const n = Number(star.dataset.star);
+    form.querySelector("#rvStars").value = String(n);
+    form.querySelectorAll("[data-star]").forEach((b) => {
+      b.classList.toggle("on", Number(b.dataset.star) <= n);
+      b.setAttribute("aria-checked", String(Number(b.dataset.star) === n));
+    });
+    return;
+  }
+  if (e.target.closest("[data-rv-all]")) {
+    document.querySelectorAll(".rv-list").forEach((l) => l.classList.remove("rv-collapsed"));
+    return e.target.closest("[data-rv-all]").remove();
+  }
+  const goCert = e.target.closest("[data-go-cert]");
+  if (goCert) return go({ view: "certificate", course: goCert.dataset.goCert });
+  if (e.target.closest("[data-cert-print]")) return window.print();
+  const copyBtn = e.target.closest("[data-copy]");
+  if (copyBtn) {
+    try {
+      await navigator.clipboard.writeText(copyBtn.dataset.copy);
+      toast("Link copied ✓");
+    } catch {
+      window.prompt("Copy this link:", copyBtn.dataset.copy);
+    }
+    return;
+  }
   const ctab = e.target.closest("[data-ctab]");
   if (ctab) {
     state.catalogTab = ctab.dataset.ctab;

@@ -834,3 +834,103 @@ test("Hackathons: Admin fields are cleaned, and Home gets them only when switche
     global.fetch = origFetch;
   }
 });
+
+test("Learn reviews & certificates: only joined students review, certificate only after every lesson, public verify by ID", async () => {
+  process.env.PORTFOLIO_SUPABASE_URL = "https://mock.supabase.co";
+  process.env.PORTFOLIO_SUPABASE_ANON_KEY = "anon-key";
+  process.env.PORTFOLIO_SERVICE_ROLE_KEY = "service-role-key";
+  const learn = require("../backend/services/learn.service");
+  const learnHandler = require("../backend/api/learn");
+
+  const sql = fs.readFileSync(path.join(ROOT, "database/migrations/013_learn_reviews_certificates.sql"), "utf8");
+  for (const t of ["course_reviews", "certificates"]) {
+    assert.ok(sql.includes(`create table if not exists public.${t}`));
+    assert.ok(sql.includes(`alter table public.${t} enable row level security`));
+  }
+  assert.ok(sql.includes("unique (course_id, student_id)"), "one review per student per course");
+
+  const cid = "aaaaaaaa-0000-4000-8000-000000000009";
+  const l1 = "bbbbbbbb-0000-4000-8000-000000000011";
+  const l2 = "bbbbbbbb-0000-4000-8000-000000000012";
+  const student = { id: "22222222-2222-4222-8222-222222222299", full_name: "Sita Rai", email: "sita@example.com" };
+  let enrolled = false;
+  let done = [l1];
+  let certOn = true;
+  const reviews = [];
+  const certs = [];
+
+  const origFetch = global.fetch;
+  global.fetch = async (url, opts = {}) => {
+    const u = decodeURIComponent(String(url));
+    const m = opts.method || "GET";
+    const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
+    if (u.includes("/rest/v1/learn_settings")) return json([{ enabled: true, max_devices: 2 }]);
+    if (u.includes("/rest/v1/enrollments")) return json(enrolled ? [{ status: "approved", expires_at: null }] : []);
+    if (u.includes("/rest/v1/course_reviews")) {
+      if (m === "POST") {
+        reviews.push(JSON.parse(opts.body));
+        return json([], 201);
+      }
+      if (m === "PATCH") {
+        Object.assign(reviews[0], JSON.parse(opts.body));
+        return json([]);
+      }
+      return json(reviews.map((r, i) => ({ id: "r" + i, ...r })));
+    }
+    if (u.includes("/rest/v1/learn_courses")) return json([{ id: cid, title: "Web Development", published: true, certificate_on: certOn, certificate_title: "" }]);
+    if (u.includes("/rest/v1/course_lessons")) return json([{ id: l1, duration_sec: 1800 }, { id: l2, duration_sec: 1800 }]);
+    if (u.includes("/rest/v1/lesson_progress")) return json(done.map((id) => ({ lesson_id: id, completed_at: "2026-12-01T00:00:00Z" })));
+    if (u.includes("/rest/v1/certificates")) {
+      if (m === "POST") {
+        const row = { ...JSON.parse(opts.body), issued_at: "2026-12-08T00:00:00Z" };
+        certs.push(row);
+        return json([row], 201);
+      }
+      const codeM = u.match(/code=eq\.([A-Z0-9-]+)/);
+      if (codeM) return json(certs.filter((c) => c.code === codeM[1]));
+      return json(certs);
+    }
+    return json([]);
+  };
+
+  try {
+    // review: not joined → refused; bad stars → refused; joined → saved once, then updated
+    await assert.rejects(learn.saveReview(student, { course_id: cid, stars: 5, body: "Nice" }), /Only students who joined/);
+    enrolled = true;
+    await assert.rejects(learn.saveReview(student, { course_id: cid, stars: 9 }), /1 to 5 stars/);
+    await learn.saveReview(student, { course_id: cid, stars: 4, body: "Good" });
+    await learn.saveReview(student, { course_id: cid, stars: 5, body: "Very good" });
+    assert.equal(reviews.length, 1);
+    assert.equal(reviews[0].stars, 5);
+
+    // certificate: 1 lesson left → refused; all done → KLC code with name, course, lessons, time
+    await assert.rejects(learn.issueCertificate(student, { course_id: cid }), /1 lesson is left/);
+    done = [l1, l2];
+    const cert = await learn.issueCertificate(student, { course_id: cid });
+    assert.match(cert.code, /^KLC-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    assert.equal(cert.student_name, "Sita Rai");
+    assert.equal(cert.course_title, "Web Development");
+    assert.equal(cert.lessons, 2);
+    assert.equal(cert.duration_sec, 3600);
+    // asking again gives the same certificate (no second one)
+    const again = await learn.issueCertificate(student, { course_id: cid });
+    assert.equal(again.code, cert.code);
+    assert.equal(certs.length, 1);
+
+    // public verify by ID, no login; bad / unknown IDs refused
+    const vr = makeRes();
+    await learnHandler(makeReq({ method: "GET", url: `/api/learn?action=verify&code=${cert.code.toLowerCase()}` }), vr);
+    assert.equal(vr.statusCode, 200);
+    assert.equal(vr.json().student_name, "Sita Rai");
+    assert.equal(vr.json().valid, true);
+    await assert.rejects(learn.verifyCertificate("hello"), /KLC-XXXX-XXXX/);
+    await assert.rejects(learn.verifyCertificate("KLC-AAAA-BBBB"), /No certificate/);
+
+    // switched off by Admin → no new certificate
+    certs.length = 0;
+    certOn = false;
+    await assert.rejects(learn.issueCertificate(student, { course_id: cid }), /does not give a certificate/);
+  } finally {
+    global.fetch = origFetch;
+  }
+});

@@ -1695,3 +1695,13 @@ label small {
 .photos-add { position: relative; width: 96px; aspect-ratio: 4 / 3; border-radius: 10px; border: 2px dashed #c4b5fd; color: var(--main, #6d28d9); display: inline-flex !important; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; cursor: pointer; }
 .photos-add input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .photos-add[hidden] { display: none !important; }
+
+/* Learn: reviews + certificates lists, certificate switch */
+.rv-admin { display: flex; flex-direction: column; }
+.rv-admin-row { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.rv-admin-row:last-child { border-bottom: 0; }
+.rv-admin-row .grow { flex: 1; min-width: 200px; }
+.rv-admin-row p { margin: 2px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+.rv-admin-row .card-actions { align-items: center; }
+.cp-cert-switch { align-items: flex-start; padding-top: 12px; border-top: 1px solid var(--border); }
+.cp-cert-switch span { display: flex; flex-direction: column; gap: 2px; }

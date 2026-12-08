@@ -443,6 +443,27 @@ async function getMe(req) {
   return buildMePayload(ctx.student, ctx.deviceHash, s);
 }
 
+// ---------- Reviews & certificates (migration 013) ----------
+function makeCertCode() {
+  const part = () => Array.from({ length: 4 }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join("");
+  return `KLC-${part()}-${part()}`;
+}
+
+// "Sita Rai" → "Sita R." (reviews never show a full name or email)
+function shortName(full) {
+  const parts = String(full || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "Student";
+  return parts.length === 1 ? parts[0].slice(0, 30) : `${parts[0].slice(0, 30)} ${parts[parts.length - 1][0].toUpperCase()}.`;
+}
+
+function ratingOf(reviews) {
+  const list = reviews || [];
+  const bars = [5, 4, 3, 2, 1].map((n) => list.filter((r) => Number(r.stars) === n).length);
+  if (!list.length) return { avg: 0, count: 0, bars };
+  const sum = list.reduce((a, r) => a + Number(r.stars || 0), 0);
+  return { avg: Math.round((sum / list.length) * 10) / 10, count: list.length, bars };
+}
+
 // Columns added by migration 011. Before it is run, the page still works without them.
 const COURSE_EXTRA = ",tagline,old_price,starts_on";
 const LESSON_EXTRA = ",source,channel_name,channel_url";
@@ -450,7 +471,7 @@ async function dbTry(withExtra, withoutExtra) {
   try {
     return await db(withExtra);
   } catch {
-    return db(withoutExtra);
+    return typeof withoutExtra === "function" ? withoutExtra() : db(withoutExtra);
   }
 }
 
@@ -490,6 +511,11 @@ async function getCatalog() {
     db("profile?select=whatsapp,phone&limit=1").catch(() => []),
     db("study_settings?select=enabled&id=eq.1").catch(() => [])
   ]);
+  // star ratings (migration 013) and how many students joined — real numbers only
+  const [allReviews, allEnr] = await Promise.all([
+    db("course_reviews?select=course_id,stars&hidden=is.false").catch(() => []),
+    db("enrollments?select=course_id&item_type=eq.course&status=eq.approved").catch(() => [])
+  ]);
 
   const safeCourses = (courses || []).map((c) => {
     const ch = (chapters || []).filter((x) => x.course_id === c.id);
@@ -503,6 +529,8 @@ async function getCatalog() {
       tagline: c.tagline || "",
       starts_on: c.starts_on || null,
       public_count: ls.filter(isOtherVideo).length,
+      rating: ratingOf((allReviews || []).filter((r) => r.course_id === c.id)),
+      students: (allEnr || []).filter((e) => e.course_id === c.id).length,
       lesson_count: ls.length,
       total_duration_sec: totalDuration,
       chapters: ch.map((chap) => ({
@@ -550,9 +578,12 @@ async function getCourse(slug, req) {
   const clean = String(slug || "").trim();
   if (!clean) throw httpError(400, "Course not specified.");
   const col = /^[0-9a-f-]{36}$/i.test(clean) ? "id" : "slug";
-  const cCols = "id,slug,title,description,cover_url,price,access_days,published";
+  const cCols = "id,slug,title,description,cover_url,price,access_days,published,updated_at";
   const cWhere = `${col}=eq.${encodeURIComponent(clean)}&published=is.true&limit=1`;
-  const rows = await dbTry(`learn_courses?select=${cCols}${COURSE_EXTRA}&${cWhere}`, `learn_courses?select=${cCols}&${cWhere}`);
+  const rows = await dbTry(
+    `learn_courses?select=${cCols}${COURSE_EXTRA},what_you_learn,requirements,certificate_on&${cWhere}`,
+    () => dbTry(`learn_courses?select=${cCols}${COURSE_EXTRA}&${cWhere}`, `learn_courses?select=${cCols}&${cWhere}`)
+  );
   const course = rows && rows[0];
   if (!course) throw httpError(404, "Course not found.");
 
@@ -578,6 +609,21 @@ async function getCourse(slug, req) {
     progress = (prog || []).filter((p) => ids.has(p.lesson_id));
   }
 
+  // reviews, students, teacher, my review / certificate (migration 013 — empty before it is run)
+  const [revRows, enrCount, prof, mine, myCert] = await Promise.all([
+    db(`course_reviews?select=id,student_id,stars,body,created_at&course_id=eq.${course.id}&hidden=is.false&order=created_at.desc&limit=200`).catch(() => []),
+    db(`enrollments?select=id&item_type=eq.course&status=eq.approved&course_id=eq.${course.id}`).catch(() => []),
+    db("profile?select=name,photo_url,roles&limit=1").catch(() => []),
+    ctx ? db(`course_reviews?select=stars,body,hidden&course_id=eq.${course.id}&student_id=eq.${encodeURIComponent(ctx.student.id)}&limit=1`).catch(() => []) : [],
+    ctx ? db(`certificates?select=code,issued_at&course_id=eq.${course.id}&student_id=eq.${encodeURIComponent(ctx.student.id)}&limit=1`).catch(() => []) : []
+  ]);
+  const authorIds = Array.from(new Set((revRows || []).slice(0, 30).map((r) => r.student_id)));
+  const authors = authorIds.length
+    ? await db(`students?select=id,full_name&id=in.(${authorIds.map(encodeURIComponent).join(",")})`).catch(() => [])
+    : [];
+  const nameOf = new Map((authors || []).map((a) => [a.id, shortName(a.full_name)]));
+  const p = (prof && prof[0]) || {};
+
   return {
     course: {
       ...course,
@@ -585,6 +631,11 @@ async function getCourse(slug, req) {
       old_price: coursePrice(course, lessons) && Number(course.old_price || 0) > coursePrice(course, lessons) ? Number(course.old_price) : 0,
       tagline: course.tagline || "",
       starts_on: course.starts_on || null,
+      what_you_learn: Array.isArray(course.what_you_learn) ? course.what_you_learn : [],
+      requirements: Array.isArray(course.requirements) ? course.requirements : [],
+      certificate_on: course.certificate_on !== false && course.certificate_on !== undefined,
+      rating: ratingOf(revRows),
+      students: (enrCount || []).length,
       lesson_count: (lessons || []).length,
       total_duration_sec: (lessons || []).reduce((sum, x) => sum + Number(x.duration_sec || 0), 0),
       chapters: (chapters || []).map((ch) => ({
@@ -598,8 +649,86 @@ async function getCourse(slug, req) {
       note: settings.payment_note
     },
     enrollment,
-    progress
+    progress,
+    teacher: { name: p.name || "Kalam Kumar Chaudhary", photo_url: p.photo_url || "", roles: Array.isArray(p.roles) ? p.roles.slice(0, 3) : [] },
+    reviews: (revRows || []).slice(0, 30).map((r) => ({ id: r.id, name: nameOf.get(r.student_id) || "Student", stars: r.stars, body: r.body, created_at: r.created_at })),
+    my_review: mine && mine[0] ? { stars: mine[0].stars, body: mine[0].body, hidden: Boolean(mine[0].hidden) } : null,
+    my_certificate: myCert && myCert[0] ? myCert[0] : null
   };
+}
+
+// ---------- Reviews ----------
+async function saveReview(student, b) {
+  await requireEnabled();
+  const cid = uuid(b.course_id);
+  const stars = Math.floor(Number(b.stars));
+  if (!(stars >= 1 && stars <= 5)) throw httpError(400, "Choose 1 to 5 stars.");
+  const body = str(b.body, 1000);
+  const enr = await db(`enrollments?select=status,expires_at&student_id=eq.${encodeURIComponent(student.id)}&item_type=eq.course&course_id=eq.${cid}&limit=1`);
+  if (!enr || !isActiveEnrollment(enr[0])) throw httpError(403, "Only students who joined this course can write a review.");
+  const existing = await db(`course_reviews?select=id&course_id=eq.${cid}&student_id=eq.${encodeURIComponent(student.id)}&limit=1`);
+  if (existing && existing[0]) {
+    await db(`course_reviews?id=eq.${existing[0].id}`, { method: "PATCH", body: { stars, body }, prefer: "return=minimal" });
+  } else {
+    await db("course_reviews", { method: "POST", body: { course_id: cid, student_id: student.id, stars, body }, prefer: "return=minimal" });
+  }
+  return { ok: true };
+}
+
+// ---------- Certificates ----------
+async function issueCertificate(student, b) {
+  await requireEnabled();
+  const cid = uuid(b.course_id);
+  const old = await db(`certificates?select=*&student_id=eq.${encodeURIComponent(student.id)}&course_id=eq.${cid}&limit=1`);
+  if (old && old[0]) return old[0];
+
+  const cRows = await db(`learn_courses?select=id,title,published,certificate_on,certificate_title&id=eq.${cid}&limit=1`);
+  const course = cRows && cRows[0];
+  if (!course || !course.published) throw httpError(404, "Course not found.");
+  if (course.certificate_on === false) throw httpError(403, "This course does not give a certificate.");
+
+  const [lessons, prog, enr] = await Promise.all([
+    db(`course_lessons?select=id,duration_sec&course_id=eq.${cid}`),
+    db(`lesson_progress?select=lesson_id,completed_at&student_id=eq.${encodeURIComponent(student.id)}`),
+    db(`enrollments?select=status,expires_at&student_id=eq.${encodeURIComponent(student.id)}&item_type=eq.course&course_id=eq.${cid}&limit=1`)
+  ]);
+  if (!enr || !isActiveEnrollment(enr[0])) throw httpError(403, "Join this course first.");
+  if (!lessons || !lessons.length) throw httpError(400, "This course has no lessons yet.");
+  const done = new Set((prog || []).filter((x) => x.completed_at).map((x) => x.lesson_id));
+  const left = lessons.filter((l) => !done.has(l.id)).length;
+  if (left) throw httpError(400, `Finish all lessons first — ${left} ${left === 1 ? "lesson is" : "lessons are"} left.`);
+
+  const name = String(student.full_name || "").trim() || String(student.email || "").split("@")[0];
+  const row = {
+    student_id: student.id,
+    course_id: cid,
+    student_name: name.slice(0, 120),
+    course_title: (String(course.certificate_title || "").trim() || course.title).slice(0, 180),
+    lessons: lessons.length,
+    duration_sec: lessons.reduce((a, l) => a + Number(l.duration_sec || 0), 0)
+  };
+  for (let i = 0; i < 5; i++) {
+    try {
+      const rows = await db("certificates", { method: "POST", body: { ...row, code: makeCertCode() }, prefer: "return=representation" });
+      return rows[0];
+    } catch (err) {
+      if (i === 4) throw err; // very rare: same code twice — try a new one
+    }
+  }
+  return null;
+}
+
+async function myCertificates(student) {
+  return db(`certificates?select=code,course_id,course_title,student_name,lessons,duration_sec,issued_at&student_id=eq.${encodeURIComponent(student.id)}&order=issued_at.desc`).catch(() => []);
+}
+
+// public check: anyone with the code (QR) can see it is real
+async function verifyCertificate(codeRaw) {
+  const code = String(codeRaw || "").trim().toUpperCase();
+  if (!/^KLC-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(code)) throw httpError(400, "That does not look like a certificate ID (KLC-XXXX-XXXX).");
+  const rows = await db(`certificates?select=code,student_name,course_title,lessons,duration_sec,issued_at&code=eq.${code}&limit=1`).catch(() => []);
+  if (!rows || !rows[0]) throw httpError(404, "No certificate has this ID.");
+  return { valid: true, ...rows[0] };
 }
 
 async function handlePaymentUpload(student, b) {
@@ -1137,6 +1266,11 @@ async function adminPortal(action, q, b) {
       published: Boolean(b.published),
       sort: Number.isFinite(Number(b.sort)) ? Math.floor(Number(b.sort)) : 0
     };
+    // migration 013 fields (course page + certificate)
+    if (b.what_you_learn !== undefined) fields.what_you_learn = (Array.isArray(b.what_you_learn) ? b.what_you_learn : []).map((x) => str(x, 160)).filter(Boolean).slice(0, 20);
+    if (b.requirements !== undefined) fields.requirements = (Array.isArray(b.requirements) ? b.requirements : []).map((x) => str(x, 160)).filter(Boolean).slice(0, 12);
+    if (b.certificate_on !== undefined) fields.certificate_on = Boolean(b.certificate_on);
+    if (b.certificate_title !== undefined) fields.certificate_title = str(b.certificate_title, 160);
     // migration 011 fields (only sent by the new Admin form)
     if (b.tagline !== undefined) fields.tagline = str(b.tagline, 160);
     if (b.old_price !== undefined) fields.old_price = Math.max(0, Math.floor(Number(b.old_price || 0)));
@@ -1294,6 +1428,26 @@ async function adminPortal(action, q, b) {
     }
   }
 
+  // Reviews & certificates (needs migration 013)
+  if (action === "reviews") {
+    const rows = await db("course_reviews?select=id,course_id,student_id,stars,body,hidden,created_at&order=created_at.desc&limit=300");
+    const ids = Array.from(new Set((rows || []).map((r) => r.student_id)));
+    const studs = ids.length ? await db(`students?select=id,full_name,email&id=in.(${ids.map(encodeURIComponent).join(",")})`) : [];
+    const by = new Map((studs || []).map((x) => [x.id, x]));
+    return (rows || []).map((r) => ({ ...r, name: (by.get(r.student_id) || {}).full_name || "", email: (by.get(r.student_id) || {}).email || "" }));
+  }
+  if (action === "review-hide") {
+    await db(`course_reviews?id=eq.${uuid(b.id)}`, { method: "PATCH", body: { hidden: Boolean(b.hidden) }, prefer: "return=minimal" });
+    return { ok: true };
+  }
+  if (action === "review-delete") {
+    await db(`course_reviews?id=eq.${uuid(b.id || q.id)}`, { method: "DELETE" });
+    return { ok: true };
+  }
+  if (action === "certificates") {
+    return db("certificates?select=code,course_id,student_name,course_title,issued_at&order=issued_at.desc&limit=300");
+  }
+
   // FAQ on the Learn page (needs migration 011)
   if (action === "faqs") {
     return db("learn_faq?select=*&order=sort.asc,created_at.asc");
@@ -1329,6 +1483,10 @@ module.exports = {
   hashDevice,
   requireStudent,
   optionalStudent,
+  saveReview,
+  issueCertificate,
+  myCertificates,
+  verifyCertificate,
   signup,
   login,
   adoptOAuth,

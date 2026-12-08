@@ -382,6 +382,16 @@ export async function showPortalCourses(ctx) {
   } catch {
     faqs = null;
   }
+  // Reviews + certificates (need migration 013 — before that, the boxes say so)
+  let reviews = null;
+  let certs = null;
+  try {
+    [reviews, certs] = await Promise.all([api("/api/admin?portal=reviews"), api("/api/admin?portal=certificates")]);
+  } catch {
+    reviews = null;
+    certs = null;
+  }
+  const has013 = reviews !== null;
   if (!csView.newCourse && !courses.some((c) => c.id === csView.courseId)) {
     csView.courseId = courses[0] ? courses[0].id : "";
   }
@@ -414,6 +424,56 @@ export async function showPortalCourses(ctx) {
     '<button type="submit" class="btn btn-sm">Save</button>' +
     (active ? `<button type="button" class="btn btn-ghost btn-sm" id="togglePubCourse">${active.published ? "Hide course" : "Publish course"}</button><button type="button" class="btn btn-danger btn-sm" id="delCourseBtn">Delete course</button>` : "") +
     "</div></form>";
+
+  const lines = (arr) => (Array.isArray(arr) ? arr.join("\n") : "");
+  const pageForm = !active
+    ? ""
+    : !has013
+      ? '<div class="card" style="margin-top:14px"><b>Course page details &amp; certificate</b><p class="muted" style="margin:4px 0 0">Run <b>database/migrations/013_learn_reviews_certificates.sql</b> in Supabase to add “What students will learn”, “Before you start”, reviews and certificates.</p></div>'
+      : `<form class="card form" id="coursePageForm" style="margin-top:14px" novalidate><h2 style="margin:0;font-size:18px">Course page details — ${esc(active.title)}</h2>` +
+        '<p class="muted" style="margin:0">One item per line. Empty boxes are simply not shown.</p><div class="form-grid">' +
+        `<label>What students will learn<textarea id="cpLearn" rows="5" maxlength="3400" placeholder="Write HTML pages from zero&#10;Style pages with CSS">${esc(lines(active.what_you_learn))}</textarea></label>` +
+        `<label>Before you start (requirements)<textarea id="cpReq" rows="5" maxlength="2000" placeholder="A laptop or phone with internet&#10;No coding needed">${esc(lines(active.requirements))}</textarea></label>` +
+        `<label class="wide">Course name on the certificate (optional)<input type="text" id="cpCertTitle" maxlength="160" value="${esc(active.certificate_title || "")}" placeholder="${esc(active.title)}">` +
+        "<small>Empty = the course title is used. Student name, lessons, hours and date are filled in by themselves.</small></label>" +
+        `<label class="check wide cp-cert-switch"><input type="checkbox" id="cpCertOn"${active.certificate_on !== false ? " checked" : ""}> <span><b>🎓 Certificate when finished</b><small class="muted">Students who finish every lesson get a certificate with an ID and QR.</small></span></label>` +
+        '</div><div class="card-actions"><button type="submit" class="btn btn-sm">Save</button></div></form>';
+
+  const courseName = Object.fromEntries(courses.map((c) => [c.id, c.title]));
+  const stars = (n) => `<span style="color:#d97706">${"★".repeat(n)}</span><span style="color:#d4d4dc">${"★".repeat(5 - n)}</span>`;
+  const reviewSection = !has013
+    ? ""
+    : `<div class="card" style="margin-top:18px"><h2 style="margin:0 0 4px;font-size:18px">⭐ Reviews (${reviews.length})</h2>` +
+      '<p class="muted" style="margin:0 0 6px">New reviews show at once. Hide anything rude or spam.</p>' +
+      (reviews.length
+        ? '<div class="rv-admin">' +
+          reviews
+            .map(
+              (r) =>
+                `<div class="rv-admin-row"><div class="grow"><b>${esc(r.name || r.email || "Student")}</b> <small class="muted">· ${esc(courseName[r.course_id] || "Course")} · ${esc(fmtDate(r.created_at))}</small><br>${stars(Number(r.stars))}` +
+                `${r.body ? `<p>${esc(r.body)}</p>` : ""}</div><span class="card-actions">${r.hidden ? '<span class="tag tag-grey">Hidden</span>' : ""}` +
+                `<button type="button" class="btn btn-ghost btn-sm" data-rvhide="${esc(r.id)}" data-hidden="${r.hidden ? 1 : 0}">${r.hidden ? "Show" : "Hide"}</button>` +
+                `<button type="button" class="btn btn-danger btn-sm" data-rvdel="${esc(r.id)}">Delete</button></span></div>`
+            )
+            .join("") +
+          "</div>"
+        : '<p class="muted" style="margin:0">No reviews yet.</p>') +
+      "</div>";
+  const certSection = !has013
+    ? ""
+    : `<div class="card" style="margin-top:18px"><h2 style="margin:0 0 4px;font-size:18px">🎓 Certificates given (${certs.length})</h2>` +
+      (certs.length
+        ? '<div class="rv-admin">' +
+          certs
+            .map(
+              (c) =>
+                `<div class="rv-admin-row"><span class="grow"><b>${esc(c.student_name)}</b> · ${esc(c.course_title)}</span>` +
+                `<a class="muted" href="/learn.html?verify=${encodeURIComponent(c.code)}" target="_blank" rel="noopener">${esc(c.code)}</a><span class="muted">${esc(fmtDate(c.issued_at))}</span></div>`
+            )
+            .join("") +
+          "</div>"
+        : '<p class="muted" style="margin:0">None yet — a certificate is made when a student finishes every lesson.</p>') +
+      "</div>";
 
   let lessonSection = "";
   if (active) {
@@ -513,7 +573,7 @@ export async function showPortalCourses(ctx) {
         })() +
         "</div>");
 
-  content().innerHTML = chips + courseForm + lessonSection + faqSection;
+  content().innerHTML = chips + courseForm + pageForm + lessonSection + faqSection + reviewSection + certSection;
   const again = () => showPortalCourses(ctx);
 
   const cmf = document.getElementById("courseMetaForm");
@@ -547,6 +607,27 @@ export async function showPortalCourses(ctx) {
       toast(err.message, true);
     }
   };
+
+  const cpf = document.getElementById("coursePageForm");
+  if (cpf) {
+    cpf.onsubmit = async (e) => {
+      e.preventDefault();
+      const toList = (id) => document.getElementById(id).value.split("\n").map((x) => x.trim()).filter(Boolean);
+      try {
+        await api("/api/admin?portal=save-course", "POST", {
+          ...active,
+          what_you_learn: toList("cpLearn"),
+          requirements: toList("cpReq"),
+          certificate_title: document.getElementById("cpCertTitle").value.trim(),
+          certificate_on: document.getElementById("cpCertOn").checked
+        });
+        toast("Course page saved ✓");
+        again();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+  }
 
   const lf = document.getElementById("lessonForm");
   if (lf) {
@@ -743,6 +824,18 @@ export async function showPortalCourses(ctx) {
         csView.source = "";
         csView.channelName = "";
         csView.channelUrl = "";
+        return again();
+      }
+      if (el("[data-rvhide]")) {
+        const b = el("[data-rvhide]");
+        await api("/api/admin?portal=review-hide", "POST", { id: b.dataset.rvhide, hidden: b.dataset.hidden !== "1" });
+        toast(b.dataset.hidden === "1" ? "Review shown ✓" : "Review hidden");
+        return again();
+      }
+      if (el("[data-rvdel]")) {
+        if (!confirm("Delete this review?")) return;
+        await api("/api/admin?portal=review-delete", "POST", { id: el("[data-rvdel]").dataset.rvdel });
+        toast("Review deleted");
         return again();
       }
       if (el("[data-editfaq]")) {
