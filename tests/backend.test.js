@@ -934,3 +934,14 @@ test("Learn reviews & certificates: only joined students review, certificate onl
     global.fetch = origFetch;
   }
 });
+
+test("Supabase Auth errors become clear messages (never just 'Login failed.')", () => {
+  const { authErrorMessage } = require("../backend/config/supabase");
+  assert.match(authErrorMessage(429, { code: 429, error_code: "over_email_send_rate_limit", msg: "Email rate limit exceeded" }), /wait a few minutes/);
+  assert.match(authErrorMessage(500, { code: 500, error_code: "unexpected_failure", msg: "Error sending confirmation email" }), /email could not be sent/);
+  assert.match(authErrorMessage(504, {}), /took too long/);
+  assert.match(authErrorMessage(400, { error: "invalid_grant", error_description: "Invalid login credentials" }), /Wrong email or password/);
+  assert.match(authErrorMessage(422, { error_code: "signup_disabled", msg: "Signups not allowed for this instance" }), /sign ups are turned off/);
+  assert.match(authErrorMessage(418, {}), /Supabase Auth error 418/);
+  assert.doesNotMatch(authErrorMessage(500, {}), /^Login failed\.$/);
+});
