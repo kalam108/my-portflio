@@ -19,7 +19,7 @@ const EXPIRY = [
 const MAX_STUDY_BYTES = 20 * 1024 * 1024;
 const TYPES = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
-const view = { tab: "requests", sem: 1, reqFilter: "pending" };
+const view = { tab: "requests", sem: 1, reqFilter: "pending", editSubject: "" };
 let lastCode = null; // shown once right after approving
 
 function fmtDate(iso) {
@@ -258,20 +258,39 @@ function filesHtml(files, subjects) {
   return semPills() + form + groups;
 }
 
-function subjectsHtml(subjects) {
+function subjectsHtml(subjects, files) {
   const list = subjects.filter((s) => s.semester === view.sem);
+  const count = {};
+  (files || []).forEach((f) => f.subject_id && (count[f.subject_id] = (count[f.subject_id] || 0) + 1));
+  const row = (s) => {
+    const n = count[s.id] || 0;
+    if (view.editSubject === s.id) {
+      // edit mode: fix the name in place
+      return (
+        `<li class="ss-edit" data-sid="${s.id}"><input type="text" id="ssEditName" maxlength="100" value="${esc(s.name)}" aria-label="Subject name">` +
+        '<span class="card-actions"><button type="button" class="btn btn-sm" data-ssave>Save</button><button type="button" class="btn btn-ghost btn-sm" data-scancel>Cancel</button></span>' +
+        '<small class="muted ss-note">The new name shows at once on the website — files stay under this subject.</small></li>'
+      );
+    }
+    return (
+      `<li class="drag-row" draggable="true" data-sid="${s.id}"><span class="drag-handle" title="Drag to change the order">⋮⋮</span>` +
+      `<span class="grow"><b>${esc(s.name)}</b><small class="muted">${n} ${n === 1 ? "file" : "files"}</small></span>` +
+      `<span class="card-actions"><button type="button" class="btn btn-ghost btn-sm" data-sedit="${s.id}">✏️ Edit</button>` +
+      (n
+        ? `<button type="button" class="btn btn-danger btn-sm" disabled title="Move or delete its ${n} files first">Delete</button>`
+        : `<button type="button" class="btn btn-danger btn-sm" data-sdel="study_subjects" data-id="${s.id}">Delete</button>`) +
+      "</span></li>"
+    );
+  };
   return (
     semPills() +
-    `<form class="card form" id="studySubject" novalidate><h2 style="margin:0;font-size:18px">Subjects of Semester ${view.sem}</h2>` +
-    '<div class="study-subject-row"><input type="text" id="ssName" maxlength="100" placeholder="e.g. Data Structures & Algorithms" aria-label="Subject name"><button type="submit" class="btn">Add</button></div>' +
-    '<p class="form-error" id="ssError" role="alert"></p>' +
+    `<form class="card form" id="studySubject" novalidate><h2 style="margin:0;font-size:18px">Semester ${view.sem} subjects</h2>` +
+    '<p class="muted" style="margin:0">Tap ✏️ Edit to fix a name. Drag ⋮⋮ to change the order. A subject with files cannot be deleted until its files move.</p>' +
     (list.length
-      ? '<ul class="study-files">' +
-        list
-          .map((s) => `<li><span class="grow"><b>${esc(s.name)}</b></span><button type="button" class="btn btn-danger btn-sm" data-sdel="study_subjects" data-id="${s.id}">Delete</button></li>`)
-          .join("") +
-        "</ul>"
+      ? `<ul class="study-files" id="ssList">${list.map(row).join("")}</ul>`
       : '<p class="muted" style="margin:0">No subjects yet. Most BCA semesters have 5 or 6.</p>') +
+    '<div class="study-subject-row"><input type="text" id="ssName" maxlength="100" placeholder="e.g. Computer Graphics" aria-label="New subject"><button type="submit" class="btn">+ Add subject</button></div>' +
+    '<p class="form-error" id="ssError" role="alert"></p>' +
     "</form>"
   );
 }
@@ -287,7 +306,7 @@ export async function showStudy(ctx) {
   }
   const [access, files, subjects] = await Promise.all([
     view.tab === "requests" ? api("/api/admin?table=study_access") : Promise.resolve([]),
-    view.tab === "files" ? api("/api/admin?table=study_files") : Promise.resolve([]),
+    view.tab !== "requests" ? api("/api/admin?table=study_files") : Promise.resolve([]),
     view.tab !== "requests" ? api("/api/admin?table=study_subjects") : Promise.resolve([])
   ]);
   const pendingList = view.tab === "requests" ? access.filter((r) => r.status === "pending").length : 0;
@@ -296,7 +315,7 @@ export async function showStudy(ctx) {
     switchCard(Boolean(settings && settings.enabled)) +
     watermarkCard(!(settings && settings.watermark === false), settings && settings.watermark_text, !(settings && settings.watermark_qr === false)) +
     tabsHtml(pendingList) +
-    (view.tab === "requests" ? requestsHtml(access) : view.tab === "files" ? filesHtml(files, subjects) : subjectsHtml(subjects));
+    (view.tab === "requests" ? requestsHtml(access) : view.tab === "files" ? filesHtml(files, subjects) : subjectsHtml(subjects, files));
 
   const again = () => showStudy(ctx);
 
@@ -361,6 +380,24 @@ export async function showStudy(ctx) {
       }
       if (el("[data-ssem]")) {
         view.sem = Number(el("[data-ssem]").dataset.ssem);
+        view.editSubject = "";
+        return again();
+      }
+      if (el("[data-sedit]")) {
+        view.editSubject = el("[data-sedit]").dataset.sedit;
+        again();
+        return;
+      }
+      if (el("[data-scancel]")) {
+        view.editSubject = "";
+        return again();
+      }
+      if (el("[data-ssave]")) {
+        const name = document.getElementById("ssEditName").value.trim();
+        if (!name) return (document.getElementById("ssError").textContent = "Write the subject name.");
+        await api("/api/admin?table=study_subjects&id=" + view.editSubject, "PATCH", { name });
+        view.editSubject = "";
+        toast("Subject name saved ✓");
         return again();
       }
       if (el("[data-rfilter]")) {
@@ -494,6 +531,51 @@ export async function showStudy(ctx) {
     });
   }
 
+  // edit box: focus it, Enter = Save, Esc = Cancel
+  const en = document.getElementById("ssEditName");
+  if (en) {
+    en.focus();
+    en.select();
+    en.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        content().querySelector("[data-ssave]").click();
+      } else if (e.key === "Escape") {
+        content().querySelector("[data-scancel]").click();
+      }
+    });
+  }
+
+  // drag ⋮⋮ to change the order of subjects
+  const ssList = document.getElementById("ssList");
+  if (ssList) {
+    let dragId = "";
+    ssList.addEventListener("dragstart", (e) => {
+      const li = e.target.closest("[data-sid]");
+      if (li) dragId = li.dataset.sid;
+    });
+    ssList.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      const target = e.target.closest("[data-sid]");
+      if (!target || !dragId || target.dataset.sid === dragId) return;
+      const dragged = ssList.querySelector(`[data-sid="${dragId}"]`);
+      if (dragged) ssList.insertBefore(dragged, target);
+    });
+    ssList.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      if (!dragId) return;
+      dragId = "";
+      const ids = Array.from(ssList.querySelectorAll("[data-sid]")).map((x) => x.dataset.sid);
+      try {
+        await Promise.all(ids.map((id, i) => api("/api/admin?table=study_subjects&id=" + id, "PATCH", { sort: i + 1 })));
+        toast("Order saved ✓");
+      } catch (err) {
+        toast(err.message, true);
+        again();
+      }
+    });
+  }
+
   const sf = document.getElementById("studySubject");
   if (sf) {
     sf.addEventListener("submit", async (e) => {
@@ -501,7 +583,7 @@ export async function showStudy(ctx) {
       const name = document.getElementById("ssName").value.trim();
       if (!name) return (document.getElementById("ssError").textContent = "Write the subject name.");
       try {
-        await api("/api/admin?table=study_subjects", "POST", { semester: view.sem, name, published: true, sort: Date.now() % 100000 });
+        await api("/api/admin?table=study_subjects", "POST", { semester: view.sem, name, published: true, sort: 1000 + (document.querySelectorAll("#ssList [data-sid]").length || 0) });
         toast("Subject added");
         again();
       } catch (err) {

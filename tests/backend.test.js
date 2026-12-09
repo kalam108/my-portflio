@@ -945,3 +945,70 @@ test("Supabase Auth errors become clear messages (never just 'Login failed.')", 
   assert.match(authErrorMessage(418, {}), /Supabase Auth error 418/);
   assert.doesNotMatch(authErrorMessage(500, {}), /^Login failed\.$/);
 });
+
+test("Sign up with a 6-digit email code, unconfirmed login sends a new code, dashboard numbers are real", async () => {
+  process.env.PORTFOLIO_SUPABASE_URL = "https://mock.supabase.co";
+  process.env.PORTFOLIO_SUPABASE_ANON_KEY = "anon-key";
+  process.env.PORTFOLIO_SERVICE_ROLE_KEY = "service-role-key";
+  const learn = require("../backend/services/learn.service");
+  const uid = "33333333-3333-4333-8333-333333333301";
+  const cid = "aaaaaaaa-0000-4000-8000-000000000021";
+  const calls = [];
+  const now = new Date().toISOString();
+  const old = new Date(Date.now() - 20 * 86400000).toISOString();
+  const origFetch = global.fetch;
+  global.fetch = async (url, opts = {}) => {
+    const u = decodeURIComponent(String(url));
+    const m = opts.method || "GET";
+    const body = opts.body ? JSON.parse(opts.body) : null;
+    const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
+    if (u.includes("/auth/v1/")) calls.push([u.split("/auth/v1/")[1], body]);
+    if (u.endsWith("/auth/v1/signup")) return json({ id: uid, email: body.email, identities: [{}] }); // confirm email ON
+    if (u.endsWith("/auth/v1/verify")) {
+      if (body.token !== "123456") return json({ code: 403, error_code: "otp_expired", msg: "Token has expired or is invalid" }, 403);
+      return json({ access_token: "at", refresh_token: "rt", expires_in: 3600, user: { id: uid, email: body.email, user_metadata: { full_name: "Sita Rai" } } });
+    }
+    if (u.endsWith("/auth/v1/resend")) return json({});
+    if (u.includes("/auth/v1/token")) return json({ code: 400, error_code: "email_not_confirmed", msg: "Email not confirmed" }, 400);
+    if (u.includes("/rest/v1/learn_settings")) return json([{ enabled: true, max_devices: 2 }]);
+    if (u.includes("/rest/v1/portal_attempts")) return json([]);
+    if (u.includes("/rest/v1/students")) return json([{ id: "st1", auth_user_id: uid, email: "sita@example.com", full_name: "Sita Rai", student_code: "ST-1" }]);
+    if (u.includes("/rest/v1/student_devices")) return m === "GET" ? json([]) : json([{ id: "d1" }], 201);
+    if (u.includes("/rest/v1/enrollments")) return json([{ item_type: "course", course_id: cid, status: "approved", expires_at: null }]);
+    if (u.includes("/rest/v1/lesson_progress")) return json([{ lesson_id: "l1", completed_at: now }, { lesson_id: "l2", completed_at: old }]);
+    if (u.includes("/rest/v1/learn_courses")) return json([{ id: cid, slug: "web", title: "Web", published: true }]);
+    if (u.includes("/rest/v1/course_lessons")) return json([{ id: "l1", course_id: cid, title: "A", duration_sec: 600 }, { id: "l2", course_id: cid, title: "B", duration_sec: 900 }, { id: "l3", course_id: cid, title: "C", duration_sec: 300 }]);
+    if (u.includes("/rest/v1/student_notifications")) return json(u.includes("select=id&") ? [{ id: "n1" }] : [{ id: "n1", text: "Approved", read: false, created_at: now }]);
+    if (u.includes("/rest/v1/certificates")) return json([]);
+    return json([]);
+  };
+  const req = { headers: { "x-forwarded-for": "1.2.3.4", "x-device": "device-1234567890abcdef" } };
+  try {
+    const r = await learn.signup({ full_name: "Sita Rai", email: "Sita@Example.com", password: "Strong#Pass1" }, req);
+    assert.equal(r.confirmEmail, true);
+    assert.equal(r.email, "sita@example.com");
+
+    await assert.rejects(learn.signupVerify({ email: "sita@example.com", code: "12" }, req), /all 6 digits/);
+    await assert.rejects(learn.signupVerify({ email: "sita@example.com", code: "999999" }, req), /wrong or has expired/);
+    const s = await learn.signupVerify({ email: "sita@example.com", code: "123456", device: "device-1234567890abcdef" }, req);
+    assert.equal(s.access_token, "at");
+    assert.ok(calls.some(([p, b]) => p === "verify" && b.type === "signup" && b.token === "123456"));
+
+    await learn.signupResend({ email: "sita@example.com" }, req);
+    assert.ok(calls.some(([p, b]) => p === "resend" && b.type === "signup"));
+
+    const lr = await learn.login({ email: "sita@example.com", password: "Strong#Pass1" }, req);
+    assert.equal(lr.confirmEmail, true, "unconfirmed login opens the code screen");
+
+    const me = await learn.buildMePayload({ id: "st1", email: "sita@example.com", full_name: "Sita Rai" }, "h", { max_devices: 2 });
+    assert.equal(me.progressSummary.enrolledCourses, 1);
+    assert.equal(me.progressSummary.lessonsDone, 2);
+    assert.equal(me.progressSummary.secondsLearned, 1500);
+    assert.equal(me.progressSummary.doneThisWeek, 1);
+    assert.equal(me.myCourses[0].percent, 67);
+    assert.equal(me.myCourses[0].next_lesson_id, "l3");
+    assert.equal(me.latestNotifications.length, 1);
+  } finally {
+    global.fetch = origFetch;
+  }
+});

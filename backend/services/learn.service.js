@@ -250,7 +250,43 @@ async function signup(b, req) {
     return { ...authService.formatSession(data), student };
   }
 
-  return { ok: true, confirmEmail: true, message: "Check your email to confirm, then log in." };
+  // email confirmation is ON in Supabase → the student types the 6-digit code from the email
+  return { ok: true, confirmEmail: true, email, message: "We sent a 6-digit code to your email." };
+}
+
+function cleanEmail(v) {
+  const email = String(v || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw httpError(400, "Please enter a valid email.");
+  return email;
+}
+
+// Sign up step 2: the 6-digit code from the "Confirm signup" email → logged in
+async function signupVerify(b, req) {
+  const settings = await requireEnabled();
+  await rateLimitPortal(req, "signup-verify");
+  const email = cleanEmail(b.email);
+  const code = String(b.code || "").replace(/\D/g, "");
+  if (code.length < 6) throw httpError(400, "Type all 6 digits of the code.");
+  let data;
+  try {
+    data = await authRequest("verify", { type: "signup", email, token: code });
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) throw httpError(400, "This code is wrong or has expired. Check the newest email, or tap “Send again”.");
+    throw err;
+  }
+  if (!data || !data.access_token || !data.user) throw httpError(400, "This code is wrong or has expired.");
+  const student = await ensureStudent(data.user, data.user.user_metadata || {});
+  const device = b.device || (req.headers && req.headers["x-device"]);
+  await claimDevice(student.id, device, req, settings.max_devices);
+  return { ...authService.formatSession(data), student };
+}
+
+async function signupResend(b, req) {
+  await requireEnabled();
+  await rateLimitPortal(req, "signup-resend");
+  const email = cleanEmail(b.email);
+  await authRequest("resend", { type: "signup", email });
+  return { ok: true, email };
 }
 
 async function login(b, req) {
@@ -261,8 +297,18 @@ async function login(b, req) {
   const device = b.device || (req.headers && req.headers["x-device"]);
   if (!email || !password) throw httpError(400, "Enter your email and password.");
 
-  const data = await authRequest("token?grant_type=password", { email, password });
-  if (!data || !data.user || !data.access_token) throw httpError(401, "Login failed.");
+  let data;
+  try {
+    data = await authRequest("token?grant_type=password", { email, password });
+  } catch (err) {
+    // signed up but never typed the code → send a fresh code and open the code screen
+    if (/confirm your email/i.test(err.message)) {
+      await authRequest("resend", { type: "signup", email }).catch(() => {});
+      return { confirmEmail: true, email, message: "Your email is not confirmed yet. We sent a new 6-digit code." };
+    }
+    throw err;
+  }
+  if (!data || !data.user || !data.access_token) throw httpError(401, "Wrong email or password.");
   const student = await ensureStudent(data.user, data.user.user_metadata || {});
   await claimDevice(student.id, device, req, settings.max_devices);
   return { ...authService.formatSession(data), student };
@@ -368,12 +414,14 @@ async function resetPassword(ticket, newPassword, req, device) {
 // ---------- Student dashboard & data ----------
 
 async function buildMePayload(student, deviceHash, settings) {
-  const [enrollments, progressRows, courses, lessons, unread] = await Promise.all([
+  const [enrollments, progressRows, courses, lessons, unread, latest, certs] = await Promise.all([
     db(`enrollments?select=*&student_id=eq.${encodeURIComponent(student.id)}&order=created_at.desc`),
     db(`lesson_progress?select=lesson_id,completed_at,position_sec,updated_at&student_id=eq.${encodeURIComponent(student.id)}`),
     db("learn_courses?select=id,slug,title,description,cover_url,price,access_days,published,sort&published=is.true&order=sort.asc,created_at.asc"),
     db("course_lessons?select=id,course_id,chapter_id,title,kind,duration_sec,free_preview,sort&order=sort.asc,created_at.asc"),
-    db(`student_notifications?select=id&student_id=eq.${encodeURIComponent(student.id)}&read=is.false&limit=100`)
+    db(`student_notifications?select=id&student_id=eq.${encodeURIComponent(student.id)}&read=is.false&limit=100`),
+    db(`student_notifications?select=id,text,read,created_at&student_id=eq.${encodeURIComponent(student.id)}&order=created_at.desc&limit=3`).catch(() => []),
+    db(`certificates?select=course_id,code&student_id=eq.${encodeURIComponent(student.id)}`).catch(() => []) // migration 013
   ]);
 
   const progressMap = {};
@@ -385,6 +433,17 @@ async function buildMePayload(student, deviceHash, settings) {
   const openSemesters = (enrollments || []).filter((e) => e.item_type === "semester" && isActiveEnrollment(e)).length;
   const waitingCount = (enrollments || []).filter((e) => e.status === "waiting").length;
 
+  // real numbers for the dashboard: lessons done, time learned, this week
+  const lessonById = {};
+  for (const l of lessons || []) lessonById[l.id] = l;
+  const doneRows = (progressRows || []).filter((p) => p.completed_at && lessonById[p.lesson_id]);
+  const weekAgo = Date.now() - 7 * 86400000;
+  const lessonsDone = doneRows.length;
+  const secondsLearned = doneRows.reduce((a, p) => a + Number(lessonById[p.lesson_id].duration_sec || 0), 0);
+  const doneThisWeek = doneRows.filter((p) => new Date(p.completed_at).getTime() >= weekAgo).length;
+  const certByCourse = new Set((certs || []).map((c) => c.course_id));
+  const myCourses = [];
+
   let completedCourses = 0;
   let continueLesson = null;
   const byCourse = {};
@@ -392,6 +451,22 @@ async function buildMePayload(student, deviceHash, settings) {
     const cLessons = (lessons || []).filter((l) => l.course_id === c.id);
     const done = cLessons.filter((l) => progressMap[l.id] && progressMap[l.id].completed_at).length;
     byCourse[c.id] = { total: cLessons.length, completed: done };
+    const enr = (enrollments || []).find((e) => e.item_type === "course" && e.course_id === c.id);
+    if (enr && (enr.status === "waiting" || approvedCourseIds.has(c.id))) {
+      const nextL = cLessons.find((l) => !progressMap[l.id] || !progressMap[l.id].completed_at) || cLessons[0];
+      myCourses.push({
+        id: c.id,
+        slug: c.slug,
+        title: c.title,
+        cover_url: c.cover_url,
+        status: approvedCourseIds.has(c.id) ? "active" : "waiting",
+        total: cLessons.length,
+        completed: done,
+        percent: cLessons.length ? Math.round((done / cLessons.length) * 100) : 0,
+        next_lesson_id: nextL ? nextL.id : null,
+        certificate: certByCourse.has(c.id)
+      });
+    }
     if (approvedCourseIds.has(c.id)) {
       if (cLessons.length > 0 && done === cLessons.length) completedCourses++;
       if (!continueLesson && cLessons.length > 0) {
@@ -425,12 +500,18 @@ async function buildMePayload(student, deviceHash, settings) {
     progressList: progressRows || [],
     progressByCourse: byCourse,
     progressSummary: {
-      enrolledCourses,
+      enrolledCourses: enrolledCount,
       completedCourses,
+      lessonsDone,
+      secondsLearned,
+      doneThisWeek,
+      certificates: (certs || []).length,
       openSemesters,
       waitingCount,
       continueLesson
     },
+    myCourses,
+    latestNotifications: latest || [],
     notificationsUnread: Array.isArray(unread) ? unread.length : 0,
     maxDevices: settings ? settings.max_devices : 2,
     deviceHash
@@ -1488,6 +1569,9 @@ module.exports = {
   myCertificates,
   verifyCertificate,
   signup,
+  signupVerify,
+  buildMePayload,
+  signupResend,
   login,
   adoptOAuth,
   refresh,

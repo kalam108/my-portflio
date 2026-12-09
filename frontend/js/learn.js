@@ -7,6 +7,7 @@
 import { escapeHtml as esc, sanitizeUrl } from "./components/utils.js";
 import {
   starsHtml,
+  timeAgo,
   reviewsCardHtml,
   certificateHtml,
   drawQrs,
@@ -83,6 +84,16 @@ let playerTimer = null;
 let saveProgressTimer = null;
 let wmTimer = null;
 let resendTimer = null;
+
+// email waiting for its sign up code (kept for a reload of the page)
+function pendingEmail(v) {
+  try {
+    if (v === undefined) return sessionStorage.getItem("kalam_verify_email") || "";
+    if (v) sessionStorage.setItem("kalam_verify_email", v);
+    else sessionStorage.removeItem("kalam_verify_email");
+  } catch {}
+  return v || "";
+}
 let activeLessonId = "";
 let marked90 = false;
 
@@ -308,7 +319,7 @@ function publicHeaderHtml() {
     `${svg('<path d="M14 4h6v6"></path><path d="M10 14 20 4"></path><path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5"></path>', 17)}<span class="hide-xs">Website</span></a>` +
     (state.session
       ? '<button type="button" class="btn btn-sm pub-login-btn" data-go="overview">Dashboard</button>'
-      : state.route.view === "login" || state.route.view === "signup" || state.route.view === "forgot"
+      : ["login", "signup", "forgot", "verify-email"].includes(state.route.view)
         ? "" // on the log in page itself, no second Log in button
         : '<button type="button" class="btn btn-ghost btn-sm" data-go="login">Log in</button><button type="button" class="btn btn-sm pub-login-btn" data-go="signup">Sign up</button>') +
     "</div></div></header>"
@@ -522,6 +533,26 @@ function otpBoxesHtml(id) {
   );
 }
 
+// Sign up step 2 — type the 6-digit code from the email
+function verifyEmailHtml() {
+  const email = pendingEmail();
+  const step = (n, t, cls) => `<span class="vf-step ${cls}"><span>${n}</span>${t}</span>`;
+  return (
+    publicHeaderHtml() +
+    '<main class="auth-wrap"><form id="stVerifyForm" class="card auth-card vf-card" novalidate>' +
+    `<div class="vf-steps">${step("✓", "Details", "done")}${step("2", "Verify email", "now")}${step("3", "Start learning", "")}</div>` +
+    '<span class="vf-icon" aria-hidden="true">📧</span>' +
+    `<div class="auth-head"><h1>Check your email</h1><p>We sent a 6-digit code to<br><b class="vf-mail">${esc(email)}</b></p></div>` +
+    otpBoxesHtml("stVerifyOtp") +
+    '<button type="submit" class="btn btn-block" id="stVerifyBtn">Verify &amp; start learning</button>' +
+    '<p class="form-error" id="stVerifyErr" role="alert"></p>' +
+    '<p class="vf-again">Didn’t get it? <button type="button" class="link-btn" id="stVerifyResend" disabled>Send again in 0:45</button></p>' +
+    '<div class="vf-tip">📁 Not in inbox? Check <b>Spam</b> or <b>Promotions</b>. The code works for a short time — use the newest email.</div>' +
+    '<button type="button" class="link-btn" style="align-self:center" data-go="signup">← Wrong email? Change it</button>' +
+    "</form></main>"
+  );
+}
+
 function authCardHtml() {
   const isForgot = state.route.view === "forgot";
   if (isForgot) {
@@ -638,43 +669,105 @@ function dashboardShell(innerHtml) {
   );
 }
 
+// Overview after log in — only real numbers from this student's account
 function overviewView() {
   const me = state.me;
   const sum = me.progressSummary || {};
   const cont = sum.continueLesson;
+  const cat = state.catalog || {};
   const firstName = (me.student.full_name || "there").split(" ")[0];
-  const shortcuts = [
-    ["courses", "🎬 My Courses", "Browse and watch your courses"],
-    ["notifications", "🔔 Notifications", "Approval updates from Kalam"],
-    ["progress", "📈 Progress", "Track completed lessons"],
-    ["certificates", "🏆 Certificates", "Earned course certificates"],
-    ["settings", "⚙️ Settings", "Profile details & logged devices"]
+  const week = Number(sum.doneThisWeek || 0);
+  const myCourses = me.myCourses || [];
+  const cover = (url, cls) => (sanitizeUrl(url) ? `<img src="${esc(sanitizeUrl(url))}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">🎬</span>`);
+  const bar = (pct, done) => `<div class="bar-track"><div class="bar-fill${done ? " done" : ""}" style="width:${pct}%"></div></div>`;
+
+  const welcome =
+    '<div class="card dsh-welcome"><div>' +
+    `<h1>Welcome back, ${esc(firstName)}! 👋</h1>` +
+    `<p class="muted">${
+      week ? `You finished <b>${week} ${week === 1 ? "lesson" : "lessons"}</b> this week. Keep going!` : myCourses.length ? "Ready to continue learning today?" : "Pick your first course and start learning today."
+    }</p></div>` +
+    (cont
+      ? `<button type="button" class="btn" data-watch-course="${esc(cont.course_slug)}" data-watch-lesson="${esc(cont.lesson_id)}">▶ Continue lesson</button>`
+      : '<button type="button" class="btn" data-go="catalog">Browse courses →</button>') +
+    "</div>";
+
+  const contCard = cont
+    ? `<div class="card continue-card"><button type="button" class="continue-cover" data-watch-course="${esc(cont.course_slug)}" data-watch-lesson="${esc(cont.lesson_id)}" aria-label="Play next lesson">${cover(cont.cover_url)}<span class="dsh-play" aria-hidden="true">▶</span></button>` +
+      `<div><span class="tag">Continue learning</span><h2 style="margin:6px 0 4px;font-size:20px">${esc(cont.course_title)}</h2>` +
+      `<p class="muted" style="margin:0">Next: <b style="color:var(--text)">${esc(cont.lesson_title)}</b></p>${bar(cont.percent)}` +
+      `<p class="muted" style="margin:0;font-size:13px">${cont.completed} of ${cont.total} lessons done · ${cont.percent}%</p></div></div>`
+    : "";
+
+  const stats = [
+    ["✅", sum.lessonsDone || 0, "Lessons done"],
+    ["⏱", sum.secondsLearned ? fmtTotal(sum.secondsLearned) : "0 min", "Time learned"],
+    ["🎬", sum.enrolledCourses || 0, sum.enrolledCourses === 1 ? "Course joined" : "Courses joined"],
+    ["🎓", sum.certificates || 0, sum.certificates === 1 ? "Certificate" : "Certificates"]
   ];
+  const statHtml = `<div class="dsh-stats">${stats.map(([i, n, t]) => `<div class="card dsh-stat"><span aria-hidden="true">${i}</span><div><b>${esc(n)}</b><small class="muted">${esc(t)}</small></div></div>`).join("")}</div>`;
+
+  const courseRow = (c) => {
+    let right;
+    if (c.status === "waiting") right = '<span class="tag tag-orange">⏳ Waiting</span>';
+    else if (c.total && c.completed >= c.total) right = `<button type="button" class="btn btn-sm dsh-cert" data-go-cert="${esc(c.slug)}">🎓 Certificate</button>`;
+    else right = c.next_lesson_id ? `<button type="button" class="btn btn-ghost btn-sm" data-watch-course="${esc(c.slug)}" data-watch-lesson="${esc(c.next_lesson_id)}">Continue →</button>` : "";
+    return (
+      `<div class="dsh-course"><button type="button" class="dsh-thumb" data-open-course="${esc(c.slug)}" aria-label="${esc(c.title)}">${cover(c.cover_url)}</button>` +
+      `<div class="grow"><b>${esc(c.title)}</b><small class="muted">${c.status === "waiting" ? "Payment is being checked" : `${c.completed} / ${c.total} lessons`}</small>` +
+      (c.status === "waiting" ? "" : bar(c.percent, c.total && c.completed >= c.total)) +
+      `</div>${right}</div>`
+    );
+  };
+  const mine =
+    '<div class="card dsh-box"><div class="dsh-head"><b>My courses</b><button type="button" class="link-btn" data-go="courses">See all</button></div>' +
+    (myCourses.length ? myCourses.slice(0, 5).map(courseRow).join("") : '<p class="muted" style="margin:8px 0 0">You have not joined a course yet.</p>') +
+    "</div>";
+
+  const latest = me.latestNotifications || [];
+  const updates =
+    '<div class="card dsh-box"><div class="dsh-head"><b>Latest updates</b><button type="button" class="link-btn" data-go="notifications">See all</button></div>' +
+    (latest.length
+      ? latest.map((n) => `<div class="dsh-up${n.read ? "" : " new"}"><span aria-hidden="true">🔔</span><div><span>${esc(n.text)}</span><small class="muted">${esc(timeAgo(n.created_at))}</small></div></div>`).join("")
+      : '<p class="muted" style="margin:8px 0 0">No updates yet. Approvals and new lessons show here.</p>') +
+    "</div>";
+
+  const notes =
+    cat.notes && cat.notes.enabled
+      ? '<div class="card dsh-notes"><span aria-hidden="true">📚</span><div class="grow"><b>BCA Notes</b><small class="muted">Notes, exam questions, lab reports</small></div><a class="btn btn-ghost btn-sm" href="/index.html?notes=0">Open</a></div>'
+      : "";
+
+  const joined = new Set(myCourses.map((c) => c.id));
+  const like = (cat.courses || []).filter((c) => !joined.has(c.id)).slice(0, 3);
+  const likeHtml = like.length
+    ? '<div class="dsh-head dsh-like-head"><h2>Courses you may like</h2><button type="button" class="link-btn" data-go="catalog">All courses →</button></div>' +
+      '<div class="dsh-like">' +
+      like
+        .map((c) => {
+          const days = daysUntil(c.starts_on);
+          const tag = days !== null && days > 0 ? `<span class="tag tag-orange">Starts in ${days} ${days === 1 ? "day" : "days"}</span>` : Number(c.price) ? `<span class="tag">Rs ${esc(Number(c.price).toLocaleString("en-IN"))}</span>` : '<span class="tag tag-blue">Free</span>';
+          return (
+            `<button type="button" class="card dsh-likec" data-open-course="${esc(c.slug)}"><span class="dsh-thumb">${cover(c.cover_url)}</span>` +
+            `<span class="grow"><b>${esc(c.title)}</b><small class="muted">${c.lesson_count} lessons${c.total_duration_sec ? " · " + esc(fmtTotal(c.total_duration_sec)) : ""}</small></span>${tag}</button>`
+          );
+        })
+        .join("") +
+      "</div>"
+    : "";
+
+  const wa = cat.whatsapp ? `https://wa.me/${encodeURIComponent(String(cat.whatsapp).replace(/[^\d]/g, ""))}` : "";
+  const help = wa
+    ? `<div class="dsh-help"><span aria-hidden="true">💬</span><div class="grow"><b>Stuck on a lesson?</b><small class="muted">Message Kalam on WhatsApp — I reply when I can.</small></div><a class="btn btn-sm dsh-wa" href="${esc(wa)}" target="_blank" rel="noopener noreferrer">Chat on WhatsApp</a></div>`
+    : "";
 
   return (
-    `<div class="card welcome-card"><div><h1 style="margin:0;font-size:24px">Welcome back, ${esc(firstName)}!</h1><p>Ready to continue learning today?</p></div>` +
-    (cont
-      ? `<button type="button" class="btn" data-watch-course="${esc(cont.course_slug)}" data-watch-lesson="${esc(cont.lesson_id)}">Continue lesson →</button>`
-      : '<button type="button" class="btn" data-go="courses">Browse courses →</button>') +
-    "</div>" +
-    '<div class="stat-tiles">' +
-    `<div class="card stat-box"><strong>${sum.enrolledCourses || 0}</strong><span>ENROLLED COURSES</span></div>` +
-    `<div class="card stat-box"><strong>${sum.completedCourses || 0}</strong><span>COMPLETED COURSES</span></div>` +
-    `<div class="card stat-box"><strong>${((state.catalog && state.catalog.courses) || []).length}</strong><span>COURSES AVAILABLE</span></div>` +
-    `<div class="card stat-box"><strong>${sum.waitingCount || 0}</strong><span>WAITING FOR APPROVAL</span></div>` +
-    "</div>" +
-    (cont
-      ? `<div class="card continue-card"><div class="continue-cover">${
-          sanitizeUrl(cont.cover_url) ? `<img src="${esc(sanitizeUrl(cont.cover_url))}" alt="">` : "🎬"
-        }</div><div><span class="tag">Continue learning</span><h2 style="margin:6px 0 4px;font-size:20px">${esc(cont.course_title)}</h2><p class="muted" style="margin:0">${esc(cont.lesson_title)} · ${cont.completed} of ${cont.total} (${cont.percent}%)</p><div class="bar-track"><div class="bar-fill" style="width:${cont.percent}%"></div></div><button type="button" class="btn btn-sm" data-watch-course="${esc(cont.course_slug)}" data-watch-lesson="${esc(cont.lesson_id)}">Continue →</button></div></div>`
-      : "") +
-    '<h2 style="margin:24px 0 12px;font-size:18px">All sections</h2><div class="sections-grid">' +
-    shortcuts
-      .map(
-        ([k, t, desc]) =>
-          `<button type="button" class="card section-shortcut" data-go="${k}"><div class="sc-icon">${svg(ICONS[k], 20)}</div><div style="flex:1"><b>${t}</b><div class="muted">${desc}</div></div><span>›</span></button>`
-      )
-      .join("") +
+    '<div class="dsh">' +
+    welcome +
+    contCard +
+    statHtml +
+    `<div class="dsh-two">${mine}<div class="dsh-col">${updates}${notes}</div></div>` +
+    likeHtml +
+    help +
     "</div>"
   );
 }
@@ -1491,6 +1584,9 @@ async function renderView() {
     courseSeo();
     appEl().innerHTML = publicHeaderHtml() + `<main class="pub-wrap${v === "course" ? " pub-course" : ""}">${body}</main>`;
     if (v === "watch" && state.lessonData && state.lessonData.source !== "other") mountPlayer(state.lessonData);
+  } else if (v === "verify-email") {
+    if (!pendingEmail()) return go({ view: "signup" }, true);
+    appEl().innerHTML = verifyEmailHtml();
   } else if (v === "login" || v === "signup" || v === "forgot") {
     appEl().innerHTML = authCardHtml();
   } else {
@@ -1583,6 +1679,11 @@ function bindInteractive() {
       err.textContent = "";
       try {
         const s = await api("login", "POST", { email: lf.querySelector("#stEmail").value, password: lf.querySelector("#stPw").value, device: getDeviceId() }, false);
+        if (s && s.confirmEmail) {
+          pendingEmail(s.email);
+          toast(s.message || "Please confirm your email first.");
+          return go({ view: "verify-email" });
+        }
         saveSession(s);
         state.me = null;
         go({ view: "overview" }, true);
@@ -1618,7 +1719,9 @@ function bindInteractive() {
           device: getDeviceId()
         }, false);
         if (r.confirmEmail) {
-          okEl.textContent = r.message || "Check your email to confirm, then log in.";
+          pendingEmail(r.email || sf.querySelector("#suEmail").value.trim().toLowerCase());
+          btn.disabled = false;
+          return go({ view: "verify-email" });
         } else {
           saveSession(r);
           state.me = null;
@@ -1682,6 +1785,66 @@ function bindInteractive() {
         renderView();
       } catch (ex) {
         err.textContent = ex.message;
+      }
+    };
+  }
+
+  const svf = document.getElementById("stVerifyForm");
+  if (svf) {
+    const otp = wireOtp(document.getElementById("stVerifyOtp"), () => svf.requestSubmit());
+    const resend = document.getElementById("stVerifyResend");
+    const startWait = (secs) => {
+      let left = secs;
+      resend.disabled = true;
+      clearInterval(resendTimer);
+      const show = () => (resend.textContent = `Send again in 0:${String(left).padStart(2, "0")}`);
+      show();
+      resendTimer = setInterval(() => {
+        left--;
+        if (left <= 0) {
+          clearInterval(resendTimer);
+          resend.disabled = false;
+          resend.textContent = "Send again";
+        } else show();
+      }, 1000);
+    };
+    startWait(45);
+    resend.onclick = async () => {
+      try {
+        await api("signup-resend", "POST", { email: pendingEmail() }, false);
+        toast("New code sent ✓");
+        startWait(60);
+      } catch (ex) {
+        toast(ex.message, true);
+      }
+    };
+    const first = svf.querySelector(".otp-box");
+    if (first) first.focus();
+    svf.onsubmit = async (e) => {
+      e.preventDefault();
+      const err = document.getElementById("stVerifyErr");
+      const btn = document.getElementById("stVerifyBtn");
+      err.textContent = "";
+      if (otp.value().length < 6) {
+        err.textContent = "Type all 6 digits.";
+        return;
+      }
+      btn.disabled = true;
+      try {
+        const s = await api("signup-verify", "POST", { email: pendingEmail(), code: otp.value(), device: getDeviceId() }, false);
+        pendingEmail(null);
+        clearInterval(resendTimer);
+        saveSession(s);
+        state.me = null;
+        toast("Email verified ✓ Welcome!");
+        go({ view: "overview" }, true);
+      } catch (ex) {
+        err.textContent = ex.message;
+        btn.disabled = false;
+        // wrong code: empty the boxes so the next try is easy
+        svf.querySelectorAll(".otp-box").forEach((x) => (x.value = ""));
+        const f1 = svf.querySelector(".otp-box");
+        if (f1) f1.focus();
       }
     };
   }

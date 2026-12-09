@@ -1705,3 +1705,9 @@ label small {
 .rv-admin-row .card-actions { align-items: center; }
 .cp-cert-switch { align-items: flex-start; padding-top: 12px; border-top: 1px solid var(--border); }
 .cp-cert-switch span { display: flex; flex-direction: column; gap: 2px; }
+
+/* Study Notes → Subjects: edit the name in place */
+.study-files li.ss-edit { border: 2px solid var(--main); background: var(--main-soft, rgba(109, 40, 217, 0.06)); }
+.ss-edit input { flex: 1; min-width: 180px; }
+.ss-note { flex-basis: 100%; font-size: 12.5px; }
+.study-files .btn[disabled] { opacity: 0.45; cursor: not-allowed; }

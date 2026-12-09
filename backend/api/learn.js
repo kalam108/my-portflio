@@ -2,7 +2,7 @@
 //   GET  ?action=google                      → 302 redirect to Google sign-in → /learn.html
 //   GET  ?action=catalog                     → published courses & semester counts (no YouTube IDs or file paths)
 //   GET  ?action=course&slug=...             → course syllabus (+ student enrollment if logged in)
-//   POST ?action=signup|login|oauth|refresh|logout|forgot|forgot-resend|forgot-verify|reset
+//   POST ?action=signup|signup-verify|signup-resend|login|oauth|refresh|logout|forgot|forgot-resend|forgot-verify|reset
 //   GET  ?action=me|notes|devices|notifications
 //   POST ?action=upload-url|enroll|progress|note-link|device-logout|profile|notifications-read
 //   GET/POST ?action=lesson                  → other channel video: anyone; my video / PDF: logged in AND (free_preview OR approved)
@@ -56,6 +56,8 @@ module.exports = handler(async (req, res) => {
 
   if (action === "signup") return send(res, 201, await learnService.signup(b, req));
   if (action === "login") return send(res, 200, await learnService.login(b, req));
+  if (action === "signup-verify") return send(res, 200, await learnService.signupVerify(b, req));
+  if (action === "signup-resend") return send(res, 200, await learnService.signupResend(b, req));
   if (action === "oauth") return send(res, 200, await learnService.adoptOAuth(req));
   if (action === "refresh") return send(res, 200, await learnService.refresh(b.refresh_token, req));
   if (action === "logout") return send(res, 200, await learnService.logout(req));
