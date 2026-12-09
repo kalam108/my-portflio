@@ -9,7 +9,7 @@ insert into public.profile (
 values (
   1,
   'Kalam Kumar Chaudhary',
-  '{Web Developer,BCA Student,Flutter Learner}',
+  '{Web Developer,BCA Student,Flutter Learner,Software Developer}',
   'A BCA student from Itahari, Nepal, who loves building practical websites and is learning to make mobile apps with Flutter.',
   'I am Kalam, a Bachelor of Computer Application (BCA) 3rd Semester student. I enjoy turning ideas into real websites that people and local businesses can use every day. I started with HTML and CSS, learned JavaScript, and built an online store for NanoTech, a local hardware shop in Itahari.
 
@@ -18,7 +18,7 @@ Right now I am learning Flutter and Dart to build mobile apps while sharpening m
   'BCA, 3rd Semester',
   'Itahari, Nepal',
   'Web & App Development',
-  'Nepali, Tharu, Maithili, Hindi, English',
+  'Nepali, Tharu, English',
   'kalamchy88@gmail.com',
   'https://github.com/kalam108',
   '{VS Code,Git & GitHub,Chrome DevTools,Antigravity,Figma,Android Studio,Linux,Docker}',

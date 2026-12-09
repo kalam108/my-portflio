@@ -24,14 +24,14 @@ const BROWSER_EXE = BROWSER_CANDIDATES.find((p) => fs.existsSync(p)) || "";
 const MOCK_DB = {
   profile: {
     name: "Kalam Kumar Chaudhary",
-    roles: ["Web Developer", "BCA Student", "Flutter Learner"],
+    roles: ["Web Developer", "BCA Student", "Flutter Learner", "Software Developer"],
     intro: "A BCA student from Itahari, Nepal, who loves building practical websites and is learning to make mobile apps with Flutter.",
     about: "I am Kalam, a Bachelor of Computer Application (BCA) 3rd Semester student.",
     photo_url: "images/kalam.jpg",
     course_label: "BCA, 3rd Semester",
     location: "Itahari, Nepal",
     interest: "Web & App Development",
-    languages: "Nepali, Tharu, Maithili, Hindi, English",
+    languages: "Nepali, Tharu, English",
     email: "kalamchy88@gmail.com",
     github_url: "https://github.com/kalam108",
     tools: ["VS Code", "Git & GitHub", "Chrome DevTools", "Antigravity", "Figma", "Android Studio"],

@@ -6,7 +6,7 @@
 export const DEFAULT_CONTENT = {
   profile: {
     name: "Kalam Kumar Chaudhary",
-    roles: ["Web Developer", "BCA Student", "Flutter Learner"],
+    roles: ["Web Developer", "BCA Student", "Flutter Learner", "Software Developer"],
     intro:
       "A BCA student from Itahari, Nepal, who loves building practical websites and is learning to make mobile apps with Flutter.",
     about:
@@ -15,7 +15,7 @@ export const DEFAULT_CONTENT = {
     course_label: "BCA, 3rd Semester",
     location: "Itahari, Nepal",
     interest: "Web & App Development",
-    languages: "Nepali, Tharu, Maithili, Hindi, English",
+    languages: "Nepali, Tharu, English",
     email: "kalamchy88@gmail.com",
     phone: "",
     whatsapp: "",
