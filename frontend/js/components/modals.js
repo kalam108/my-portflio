@@ -24,7 +24,11 @@ export function closeModal(modal) {
   modal.setAttribute("aria-hidden", "true");
   document.body.style.overflow = "";
   const iframe = modal.querySelector("iframe");
-  if (iframe) iframe.src = "";
+  if (iframe) {
+    iframe.src = "";
+    // a video closed → background music may continue
+    window.dispatchEvent(new CustomEvent("kalam:video", { detail: { open: false } }));
+  }
   activeModal = null;
   if (lastFocusedEl && typeof lastFocusedEl.focus === "function") {
     lastFocusedEl.focus();
@@ -61,6 +65,8 @@ export function openVideoModal(title, youtubeUrl) {
   if (!modal || !iframe) return;
   if (titleEl) titleEl.textContent = title || "Course Video";
   iframe.src = embedUrl;
+  // a video is playing → background music pauses
+  window.dispatchEvent(new CustomEvent("kalam:video", { detail: { open: true } }));
   openModal(modal);
 }
 

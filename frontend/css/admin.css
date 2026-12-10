@@ -1711,3 +1711,34 @@ label small {
 .ss-edit input { flex: 1; min-width: 180px; }
 .ss-note { flex-basis: 100%; font-size: 12.5px; }
 .study-files .btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+
+/* Background music */
+.mu-page { display: flex; flex-direction: column; gap: 14px; }
+.mu-card { display: flex; flex-direction: column; gap: 12px; }
+.mu-head { display: flex; align-items: center; gap: 12px; }
+.mu-head b { font-size: 18px; }
+.mu-head p { margin: 2px 0 0; font-size: 13.5px; }
+.mu-icon { font-size: 28px; }
+.mu-row { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: flex-end; }
+.mu-vol { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 8px; font-weight: 600; }
+.mu-vol input[type="range"] { width: 100%; accent-color: var(--main); padding: 0; min-height: 0; border: 0; background: none; }
+.mu-modes { display: flex; flex-wrap: wrap; gap: 6px; }
+.mu-note { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--main-soft, rgba(109, 40, 217, 0.08)); font-size: 13px; color: var(--muted); }
+.mu-note b { color: var(--text); }
+.mu-list-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.mu-list-head b { font-size: 17px; }
+.mu-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mu-item { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--card); }
+.mu-item.now { border-color: var(--main); }
+.mu-item .grow { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 2px; }
+.mu-item .grow small { overflow-wrap: anywhere; }
+.mu-play { flex: none; width: 40px; height: 40px; border-radius: 10px; border: 0; background: var(--main-soft, rgba(109, 40, 217, 0.1)); color: var(--main); font-size: 14px; font-weight: 800; cursor: pointer; }
+.mu-item.now .mu-play, .mu-play.on { background: var(--main); color: #fff; }
+.mu-edit { flex-direction: column; align-items: stretch; border: 2px solid var(--main); }
+.mu-edit-h { color: var(--main); }
+.mu-edit .form-error:empty, .mu-card .form-error:empty { display: none; }
+.mu-replace { font-weight: 600; font-size: 14px; display: flex; flex-direction: column; gap: 6px; }
+.mu-drop { display: flex; flex-direction: row; align-items: center; text-align: left; gap: 12px; flex-wrap: wrap; padding: 16px; border-radius: 12px; border: 2px dashed #c4b5fd; background: var(--main-soft, rgba(109, 40, 217, 0.05)); cursor: pointer; position: relative; }
+.mu-drop > span:first-child { font-size: 24px; }
+.mu-drop .grow { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 2px; }
+.mu-drop input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }

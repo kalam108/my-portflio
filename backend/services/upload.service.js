@@ -25,7 +25,7 @@ async function signUpload(bucket, size, type, folder = "") {
   if (!kind || !allowed.includes(kind)) {
     throw httpError(
       400,
-      allowed.includes("pdf") ? "Only JPG, PNG, WebP or PDF files." : "Only JPG, PNG or WebP photos."
+      allowed.includes("mp3") ? "Only mp3 music files." : allowed.includes("pdf") ? "Only JPG, PNG, WebP or PDF files." : "Only JPG, PNG or WebP photos."
     );
   }
   const now = new Date();
@@ -47,8 +47,8 @@ async function verifyUpload(bucket, path, expectedFolder = "") {
   const allowed = checkBucket(String(bucket || ""));
   const safePath = String(path || "");
   const validShape = expectedFolder
-    ? new RegExp(`^${expectedFolder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\/[0-9a-f-]{36}\\.(jpg|png|webp|pdf)$`, "i").test(safePath)
-    : /^\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp|pdf)$/.test(safePath);
+    ? new RegExp(`^${expectedFolder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\/[0-9a-f-]{36}\\.(jpg|png|webp|pdf|mp3)$`, "i").test(safePath)
+    : /^\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|png|webp|pdf|mp3)$/.test(safePath);
   if (!validShape) {
     throw httpError(400, "Bad file path.");
   }
@@ -66,7 +66,9 @@ async function verifyUpload(bucket, path, expectedFolder = "") {
       400,
       buf.length > max
         ? `File is larger than ${max / 1048576} MB.`
-        : "This file is not a real JPG, PNG, WebP or PDF, so it was removed."
+        : allowed.includes("mp3")
+          ? "This file is not a real mp3, so it was removed."
+          : "This file is not a real JPG, PNG, WebP or PDF, so it was removed."
     );
   }
   // private bucket (study notes): no public link — only the path; the backend signs a short link later

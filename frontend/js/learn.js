@@ -391,6 +391,9 @@ function catalogHtml() {
   }
   const courses = cat.courses || [];
   const st = cat.stats || {};
+  // no real course published yet → show clearly-marked SAMPLE cards (they vanish when Admin publishes one)
+  const demo = courses.length === 0;
+  const waNum = cat.whatsapp ? String(cat.whatsapp).replace(/[^\d]/g, "") : "";
   const hasFree = courses.some((c) => c.public_count > 0);
 
   const hero =
@@ -493,13 +496,62 @@ function catalogHtml() {
         "</section>"
       : "";
 
+  const banner = demo
+    ? '<div class="lp-demo-bar" role="note">👀 <b>Preview:</b> sample courses show how this page will look. Real courses are coming soon.</div>'
+    : "";
+  const sampleCard = ([t, tl, emo, cls]) => {
+    const notify = waNum
+      ? `<a class="lp-notify" href="https://wa.me/${esc(waNum)}?text=${encodeURIComponent(`Hi Kalam, please tell me when the course "${t}" starts.`)}" target="_blank" rel="noopener noreferrer">💬 Notify me</a>`
+      : '<button type="button" class="lp-notify" data-go="signup">💬 Notify me</button>';
+    return (
+      `<div class="card lp-course lp-sample"><span class="lp-cover lp-sample-cover ${cls}"><span aria-hidden="true">${emo}</span><span class="lp-sample-tag">SAMPLE</span></span>` +
+      `<span class="lp-course-body"><b class="lp-course-title">${esc(t)}</b><span class="muted lp-tagline">${esc(tl)}</span>` +
+      `<span class="lp-sample-foot"><b>Coming soon</b>${notify}</span></span></div>`
+    );
+  };
+  const samples = [
+    ["Web Development: HTML, CSS, JS", "Build and publish your own website step by step", "🌐", "s1"],
+    ["C Programming for BCA", "Loops, arrays, pointers — with lab programs", "💻", "s2"],
+    ["Data Structures (BCA 3rd sem)", "Stack, queue, tree, graph in simple words", "🧩", "s3"],
+    ["Python for Beginners", "From print() to small projects", "🐍", "s4"]
+  ];
+  const demoGrid =
+    '<section class="lp-section" id="lpCourses">' +
+    sectionHead("Courses", "Courses coming soon", "These are samples. They hide by themselves when the first real course is published.") +
+    `<div class="lp-grid">${samples.map(sampleCard).join("")}</div></section>`;
+
+  const steps = [
+    ["1", "🧱 HTML basics", "Pages, headings, links, images, forms"],
+    ["2", "🎨 CSS & layouts", "Colors, Flexbox, Grid, phone-friendly pages"],
+    ["3", "⚡ JavaScript", "Buttons, forms, small apps in the browser"],
+    ["4", "🚀 Build & publish", "Your own portfolio website — live on the internet"]
+  ];
+  const pathHtml =
+    '<section class="lp-section">' +
+    sectionHead("Learning path", "From beginner to web developer", "Follow the steps in order. Each step becomes a course.") +
+    `<ol class="lp-path">${steps.map(([n, t, d]) => `<li class="card"><span class="lp-path-n">${n}</span><div><b>${esc(t)}</b><p class="muted">${esc(d)}</p></div></li>`).join("")}</ol></section>`;
+
+  const t = cat.teacher || {};
+  const photo = sanitizeUrl(t.photo_url) || "/images/kalam.jpg";
+  const teacherHtml =
+    '<section class="lp-section"><div class="lp-teacher">' +
+    `<img src="${esc(photo)}" alt="${esc(t.name || "Kalam")}" loading="lazy" decoding="async">` +
+    `<div class="lp-teacher-text"><span class="lp-teacher-k">YOUR TEACHER</span><b class="lp-teacher-name">${esc(t.name || "Kalam Kumar Chaudhary")}</b>` +
+    `<p>${esc(t.about || "I teach the way I wish someone had taught me — slowly, in simple words, with real practice.")}</p>` +
+    ((t.roles || []).length ? `<div class="lp-teacher-chips">${t.roles.map((r) => `<span>${esc(r)}</span>`).join("")}</div>` : "") +
+    '<div class="lp-teacher-btns"><a class="btn lp-teacher-main" href="/index.html">View portfolio ↗</a><a class="btn lp-teacher-ghost" href="/index.html#projects">My projects</a></div>' +
+    "</div></div></section>";
+
   return (
     publicHeaderHtml() +
+    banner +
     '<main class="pub-wrap lp">' +
     hero +
-    stats +
+    (demo ? "" : stats) +
     soon +
-    grid +
+    (demo ? demoGrid : grid) +
+    pathHtml +
+    teacherHtml +
     notesCard +
     free +
     whyHtml +

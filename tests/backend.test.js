@@ -1012,3 +1012,71 @@ test("Sign up with a 6-digit email code, unconfirmed login sends a new code, das
     global.fetch = origFetch;
   }
 });
+
+test("Learn catalog gives the 'Your teacher' box from the profile (sample cards are only in the browser)", async () => {
+  process.env.PORTFOLIO_SUPABASE_URL = "https://mock.supabase.co";
+  process.env.PORTFOLIO_SERVICE_ROLE_KEY = "service-role-key";
+  const learn = require("../backend/services/learn.service");
+  const origFetch = global.fetch;
+  global.fetch = async (url) => {
+    const u = decodeURIComponent(String(url));
+    const json = (d) => new Response(JSON.stringify(d), { status: 200 });
+    if (u.includes("/rest/v1/learn_settings")) return json([{ enabled: true, max_devices: 2 }]);
+    if (u.includes("/rest/v1/profile")) return json([{ name: "Kalam Kumar Chaudhary", photo_url: "https://img.test/k.jpg", roles: ["Web Developer", "BCA Student"], about: "First paragraph.\n\nSecond paragraph.", whatsapp: "+977 9800000000" }]);
+    return json([]);
+  };
+  try {
+    const cat = await learn.getCatalog();
+    assert.equal(cat.courses.length, 0, "no course → empty list (the page shows SAMPLE cards itself)");
+    assert.equal(cat.teacher.name, "Kalam Kumar Chaudhary");
+    assert.deepEqual(cat.teacher.roles, ["Web Developer", "BCA Student"]);
+    assert.equal(cat.teacher.about, "First paragraph.");
+    assert.equal(cat.whatsapp, "9779800000000");
+  } finally {
+    global.fetch = origFetch;
+  }
+});
+
+test("Background music: mp3 upload check, Admin fields, and the site only gets music when switched ON", async () => {
+  const v = require("../backend/middleware/validation");
+  assert.equal(v.sniffFileBytes(Buffer.from("ID3\x04\x00\x00", "latin1")), "mp3");
+  assert.equal(v.sniffFileBytes(Buffer.from([0xff, 0xfb, 0x90, 0x64])), "mp3");
+  assert.equal(v.sniffFileBytes(Buffer.from("<html>")), "", "a fake mp3 is refused");
+  assert.deepEqual(v.checkBucket("site-music"), ["mp3"]);
+  const good = "https://mock.supabase.co/storage/v1/object/public/site-music/2026/12/aaaaaaaa-0000-4000-8000-000000000001.mp3";
+  const row = v.cleanAdminFields(v.ADMIN_TABLES.site_music, { title: "Krishna flute", file_url: good, duration_sec: 102 }, true);
+  assert.equal(row.title, "Krishna flute");
+  assert.throws(() => v.cleanAdminFields(v.ADMIN_TABLES.site_music, { title: "x", file_url: "https://evil.test/a.mp3" }, true), /Upload the mp3/);
+  const pr = v.cleanAdminFields(v.ADMIN_TABLES.profile, { music_enabled: true, music_volume: 250, music_mode: "loud" }, false);
+  assert.equal(pr.music_volume, 100);
+  assert.equal(pr.music_mode, "one");
+
+  const sql = fs.readFileSync(path.join(ROOT, "database/migrations/014_site_music.sql"), "utf8");
+  assert.ok(sql.includes("alter table public.site_music enable row level security"));
+  assert.ok(sql.includes("'site-music'") && sql.includes("audio/mpeg"));
+
+  process.env.PORTFOLIO_SUPABASE_URL = "https://mock.supabase.co";
+  process.env.PORTFOLIO_SERVICE_ROLE_KEY = "service-role-key";
+  const content = require("../backend/services/content.service");
+  let enabled = false;
+  const origFetch = global.fetch;
+  global.fetch = async (url) => {
+    const u = decodeURIComponent(String(url));
+    const json = (d) => new Response(JSON.stringify(d), { status: 200 });
+    if (u.includes("select=music_enabled")) return json([{ music_enabled: enabled, music_volume: 25, music_mode: "all", music_current: "t2" }]);
+    if (u.includes("/rest/v1/site_music")) return json([{ id: "t1", title: "One", file_url: good }, { id: "t2", title: "Two", file_url: good.replace("01.mp3", "02.mp3") }]);
+    if (u.includes("/rest/v1/profile?select=name")) return json([{ name: "Kalam" }]);
+    return json([]);
+  };
+  try {
+    let c = await content.getPublicContent();
+    assert.equal(c.music, null, "OFF → no music on the site");
+    enabled = true;
+    c = await content.getPublicContent();
+    assert.equal(c.music.volume, 25);
+    assert.equal(c.music.mode, "all");
+    assert.deepEqual(c.music.tracks.map((t) => t.title), ["Two", "One"], "the chosen song plays first");
+  } finally {
+    global.fetch = origFetch;
+  }
+});

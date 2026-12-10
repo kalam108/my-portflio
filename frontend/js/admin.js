@@ -18,6 +18,7 @@ import {
 } from "./auth.js";
 import { escapeHtml as esc, safeAdminLink as safeLink } from "./components/utils.js";
 import { showStudy } from "./admin-study.js";
+import { showMusic, stopPreview as stopMusicPreview } from "./admin-music.js";
 import { showPortalCourses, showPortalStudents } from "./admin-portal.js";
 
 const $ = (sel, root) => (root || document).querySelector(sel);
@@ -279,6 +280,7 @@ const SECTIONS = {
       { k: "published", label: "Show on website", type: "check" }
     ]
   },
+  music: { label: "Background music", custom: true },
   study: { label: "Study Notes", custom: true },
   students: { label: "Students", custom: true },
   video_courses: { label: "Video lessons", custom: true },
@@ -286,7 +288,7 @@ const SECTIONS = {
   messages: { label: "Messages", inbox: true }
 };
 
-const ORDER = ["dashboard", "profile", "skills", "education", "courses", "projects", "case_studies", "gallery", "hackathons", "study", "students", "video_courses", "website_requests", "messages"];
+const ORDER = ["dashboard", "profile", "music", "skills", "education", "courses", "projects", "case_studies", "gallery", "hackathons", "study", "students", "video_courses", "website_requests", "messages"];
 let current = "dashboard";
 let hackOn = true;
 const counts = { newRequests: 0, unreadMessages: 0, portalPending: 0 };
@@ -343,6 +345,7 @@ function showError(err) {
 
 function go(key, opts) {
   closeSheets();
+  stopMusicPreview();
   current = key;
   try {
     history.replaceState(null, "", "#" + key);
@@ -373,6 +376,7 @@ async function showSection(key, opts) {
   try {
     if (key === "dashboard") return await showDashboard();
     if (key === "study") return await showStudy({ api, content, toast, refreshCounts });
+    if (key === "music") return await showMusic({ api, content, toast, uploadFile });
     if (key === "students") return await showPortalStudents({ api, content, toast, refreshCounts, go });
     if (key === "video_courses") return await showPortalCourses({ api, content, toast });
     if (cfg.inbox) return await showInbox(key);

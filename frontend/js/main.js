@@ -20,6 +20,7 @@ import {
 import { initMobileDrawer, initPWA, initScrollAndNav, initTheme } from "./components/navigation.js";
 import { initNotes } from "./components/notes.js";
 import { renderHackathons } from "./components/hackathons.js";
+import { initMusic } from "./components/music.js";
 
 const CONTENT = {
   profile: null,
@@ -31,7 +32,8 @@ const CONTENT = {
   gallery: [],
   hackathons: [],
   studyEnabled: false,
-  learnEnabled: false
+  learnEnabled: false,
+  music: null
 };
 
 const prefersReducedMotion =
@@ -458,6 +460,9 @@ async function init() {
     const sec = document.getElementById(id);
     if (sec) sec.hidden = !items.length;
   });
+
+  // 🪈 Background music: ON/OFF, song, volume and mode from Admin → Profile → Background music
+  initMusic(CONTENT.music);
 
   // 📚 Notes button: on/off from Admin → Study Notes
   initNotes(Boolean(CONTENT.studyEnabled));

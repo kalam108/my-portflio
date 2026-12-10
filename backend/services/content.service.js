@@ -14,7 +14,7 @@ const { httpError, notifyTelegram } = require("../utils/helpers");
 const ORDER = "order=sort.asc,created_at.asc";
 
 async function getPublicContent() {
-  const [profile, skills, education, courses, projects, caseStudies, gallery, study, learn, hackathons, hackOn] = await Promise.all([
+  const [profile, skills, education, courses, projects, caseStudies, gallery, study, learn, hackathons, hackOn, music] = await Promise.all([
     db(
       "profile?select=name,roles,intro,about,photo_url,course_label,location,interest,languages,email,phone,whatsapp,github_url,linkedin_url,facebook_url,youtube_url,cv_url,tools,hobbies,other_skills,experience,practicals_count&published=is.true&id=eq.1"
     ),
@@ -32,7 +32,8 @@ async function getPublicContent() {
     db(
       "hackathons?select=id,name,organizer,topic,problem,place,event_date,duration,team_name,team_size,role,project_name,what_built,tools,result,prize,photos,certificate_url,github_url,demo_url,slides_url,video_url&published=is.true&order=sort.asc,event_date.desc.nullslast,created_at.desc"
     ).catch(() => []),
-    db("profile?select=hackathons_enabled&id=eq.1").catch(() => [])
+    db("profile?select=hackathons_enabled&id=eq.1").catch(() => []),
+    getMusic()
   ]);
 
   const published = new Set(caseStudies.map((c) => c.slug));
@@ -50,8 +51,34 @@ async function getPublicContent() {
     gallery,
     studyEnabled: Boolean(study[0] && study[0].enabled),
     learnEnabled: Boolean(learn[0] && learn[0].enabled),
-    hackathons: hackOn[0] && hackOn[0].hackathons_enabled === false ? [] : hackathons
+    hackathons: hackOn[0] && hackOn[0].hackathons_enabled === false ? [] : hackathons,
+    music
   };
+}
+
+// Background music: only when Admin switched it ON and at least one mp3 is in the list.
+// (null until migration 014 is run → the site stays silent)
+async function getMusic() {
+  try {
+    const [setRows, tracks] = await Promise.all([
+      db("profile?select=music_enabled,music_volume,music_mode,music_current&id=eq.1"),
+      db("site_music?select=id,title,file_url&published=is.true&order=sort.asc,created_at.asc")
+    ]);
+    const st = setRows[0] || {};
+    if (!st.music_enabled || !tracks.length) return null;
+    const list = tracks.filter((t) => /^https:\/\//.test(t.file_url)).map((t) => ({ id: t.id, title: t.title, url: t.file_url }));
+    if (!list.length) return null;
+    const mode = ["one", "all", "shuffle"].includes(st.music_mode) ? st.music_mode : "one";
+    const current = list.find((t) => t.id === st.music_current) || list[0];
+    return {
+      volume: Math.max(0, Math.min(100, Number(st.music_volume) || 30)),
+      mode,
+      // "one" = only the chosen song, on repeat; "all"/"shuffle" = the whole list, starting with the chosen one
+      tracks: mode === "one" ? [current] : [current, ...list.filter((t) => t !== current)]
+    };
+  } catch {
+    return null;
+  }
 }
 
 async function getAdminSummary(full) {

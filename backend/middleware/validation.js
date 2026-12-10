@@ -74,8 +74,29 @@ const ADMIN_TABLES = {
       experience: list(12, 120),
       practicals_count: int(0, 999),
       // Admin → Hackathons switch (needs migration 012)
-      hackathons_enabled: bool
+      hackathons_enabled: bool,
+      // background music (migration 014)
+      music_enabled: bool,
+      music_volume: int(0, 100),
+      music_mode: oneOf("one", "all", "shuffle"),
+      music_current: (v) => (v ? uuid(v) : null)
     }
+  },
+  site_music: {
+    fields: {
+      title: text(100),
+      file_url: (v) => {
+        const s = url(v);
+        if (s && !/\/storage\/v1\/object\/public\/site-music\/[\w/-]+\.mp3$/i.test(s)) throw httpError(400, "Upload the mp3 here first.");
+        return s;
+      },
+      credit: text(160),
+      duration_sec: int(0, 3600),
+      size_bytes: int(0, 10485760),
+      sort: int(0, 9999),
+      published: bool
+    },
+    required: ["title", "file_url"]
   },
   skills: {
     fields: { name: text(60), level: int(0, 100), sort: int(0, 9999), published: bool },
@@ -337,7 +358,8 @@ const BUCKETS = {
   certificates: ["jpeg", "png", "webp", "pdf"],
   "study-notes": ["jpeg", "png", "webp", "pdf"],
   "course-files": ["jpeg", "png", "webp", "pdf"],
-  payments: ["jpeg", "png", "webp"]
+  payments: ["jpeg", "png", "webp"],
+  "site-music": ["mp3"]
 };
 // study notes and course PDFs: 20 MB; everything else 5 MB
 const BUCKET_MAX = { "study-notes": 20 * 1024 * 1024, "course-files": 20 * 1024 * 1024 };
@@ -345,12 +367,14 @@ const PRIVATE_BUCKETS = ["study-notes", "course-files", "payments"];
 function maxBytesFor(bucket) {
   return BUCKET_MAX[bucket] || MAX_UPLOAD_BYTES;
 }
-const EXT = { jpeg: "jpg", png: "png", webp: "webp", pdf: "pdf" };
+const EXT = { jpeg: "jpg", png: "png", webp: "webp", pdf: "pdf", mp3: "mp3" };
 const MIME_MAP = {
   "image/jpeg": "jpeg",
   "image/png": "png",
   "image/webp": "webp",
-  "application/pdf": "pdf"
+  "application/pdf": "pdf",
+  "audio/mpeg": "mp3",
+  "audio/mp3": "mp3"
 };
 
 function checkBucket(bucket) {
@@ -367,6 +391,9 @@ function sniffFileBytes(buf) {
     return "webp";
   }
   if (buf.length >= 5 && buf.slice(0, 5).toString("latin1") === "%PDF-") return "pdf";
+  // mp3: an ID3 tag, or an MPEG audio frame (11 sync bits, layer III)
+  if (buf.length >= 3 && buf.slice(0, 3).toString("latin1") === "ID3") return "mp3";
+  if (buf.length >= 2 && buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0 && (buf[1] & 0x06) === 0x02) return "mp3";
   return "";
 }
 

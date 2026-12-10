@@ -589,7 +589,7 @@ async function getCatalog() {
     db("study_subjects?select=id,semester,name&published=is.true&order=semester.asc,sort.asc").catch(() => []),
     db("study_files?select=id,semester&published=is.true").catch(() => []),
     db("learn_faq?select=id,question,answer&published=is.true&order=sort.asc,created_at.asc").catch(() => []),
-    db("profile?select=whatsapp,phone&limit=1").catch(() => []),
+    db("profile?select=whatsapp,phone,name,photo_url,roles,about&limit=1").catch(() => []),
     db("study_settings?select=enabled&id=eq.1").catch(() => [])
   ]);
   // star ratings (migration 013) and how many students joined — real numbers only
@@ -650,7 +650,14 @@ async function getCatalog() {
       files: (files || []).length,
       semesters: semesters.filter((s) => s.files_count > 0).map((s) => s.semester)
     },
-    whatsapp: wa.length >= 7 ? wa : ""
+    whatsapp: wa.length >= 7 ? wa : "",
+    // "Your teacher" box on the Learn page — from Admin → Profile
+    teacher: {
+      name: p.name || "Kalam Kumar Chaudhary",
+      photo_url: p.photo_url || "",
+      roles: Array.isArray(p.roles) ? p.roles.slice(0, 5) : [],
+      about: String(p.about || "").split(/\n\s*\n/)[0].slice(0, 320)
+    }
   };
 }
 

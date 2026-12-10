@@ -1860,3 +1860,53 @@ html.dark .dsh-wa, body.dark .dsh-wa, html.dark .dsh-cert, body.dark .dsh-cert {
   .dsh-stat b { font-size: 17px; }
 }
 .vf-card .form-error:empty { display: none; }
+
+/* Learn page while no course is published: preview bar + SAMPLE cards */
+.lp-demo-bar { padding: 10px 16px; background: #fef3c7; border-bottom: 1px solid #fde68a; color: #92400e; font-size: 14px; text-align: center; }
+html.dark .lp-demo-bar, body.dark .lp-demo-bar { background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.3); color: #fcd34d; }
+.lp-sample { border: 1.5px dashed #cbd5e1; box-shadow: none; cursor: default; }
+html.dark .lp-sample, body.dark .lp-sample { border-color: #475569; }
+.lp-sample-cover.s1 { background: linear-gradient(135deg, #ede9fe, var(--card)); }
+.lp-sample-cover.s2 { background: linear-gradient(135deg, #fce7f3, var(--card)); }
+.lp-sample-cover.s3 { background: linear-gradient(135deg, #dcfce7, var(--card)); }
+.lp-sample-cover.s4 { background: linear-gradient(135deg, #dbeafe, var(--card)); }
+html.dark .lp-sample-cover { filter: brightness(0.75); }
+.lp-sample-tag { position: absolute; left: 0; top: 12px; padding: 5px 14px 5px 12px; border-radius: 0 999px 999px 0; background: #475569; color: #fff; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; }
+.lp-sample-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); }
+.lp-sample-foot b { color: var(--muted); font-size: 15px; }
+.lp-notify { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 10px; border: 0; background: var(--green-bg); color: var(--green); font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; text-decoration: none; cursor: pointer; }
+
+/* Learning path */
+.lp-path { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; counter-reset: none; }
+.lp-path li { display: flex; flex-direction: column; gap: 10px; padding: 18px 16px; position: relative; }
+.lp-path li:not(:last-child)::after { content: "→"; position: absolute; right: -13px; top: 30px; z-index: 1; width: 22px; height: 22px; border-radius: 50%; background: var(--card); border: 1px solid var(--border); color: var(--main); font-size: 12px; display: flex; align-items: center; justify-content: center; }
+.lp-path-n { flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--main); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px; }
+.lp-path b { font-size: 16px; }
+.lp-path p { margin: 4px 0 0; font-size: 13.5px; }
+
+/* Your teacher */
+.lp-teacher { display: flex; align-items: center; gap: 28px; padding: 28px 32px; border-radius: 20px; background: linear-gradient(135deg, #1e1b4b, #4c1d95); color: #fff; }
+.lp-teacher img { flex: none; width: 140px; height: 140px; border-radius: 50%; object-fit: cover; border: 4px solid rgba(255, 255, 255, 0.85); }
+.lp-teacher-text { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.lp-teacher-k { font-size: 13px; font-weight: 700; letter-spacing: 0.08em; color: #c4b5fd; }
+.lp-teacher-name { font-size: 28px; }
+.lp-teacher-text p { margin: 0; color: #e9d5ff; font-size: 15px; }
+.lp-teacher-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.lp-teacher-chips span { padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.2); font-size: 13px; font-weight: 600; }
+.lp-teacher-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.lp-teacher-main { background: #fff; border-color: #fff; color: #4c1d95; }
+.lp-teacher-ghost { background: transparent; border-color: rgba(255, 255, 255, 0.4); color: #fff; }
+
+@media (max-width: 980px) {
+  .lp-path { grid-template-columns: 1fr 1fr; }
+  .lp-path li:not(:last-child)::after { display: none; }
+}
+@media (max-width: 720px) {
+  .lp-demo-bar { font-size: 13px; padding: 10px 14px; }
+  .lp-path { grid-template-columns: 1fr; gap: 10px; }
+  .lp-path li { flex-direction: row; align-items: center; }
+  .lp-teacher { flex-direction: column; text-align: center; padding: 22px 18px; gap: 16px; }
+  .lp-teacher img { width: 110px; height: 110px; }
+  .lp-teacher-name { font-size: 22px; }
+  .lp-teacher-chips, .lp-teacher-btns { justify-content: center; }
+}
