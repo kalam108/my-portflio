@@ -23,6 +23,12 @@ module.exports = handler(async (req, res) => {
     }
     if (action === "catalog") return send(res, 200, await learnService.getCatalog());
     if (action === "course") return send(res, 200, await learnService.getCourse(q.slug || q.course, req));
+    // Help & Support page: WhatsApp, email, reply time, topics, legal pages
+    if (action === "support") return send(res, 200, await learnService.getSupport());
+    if (action === "receipt") {
+      const ctx = await learnService.requireStudent(req);
+      return send(res, 200, await learnService.getReceipt(ctx.student, q.id));
+    }
     // public: check a certificate ID (from its QR)
     if (action === "verify") return send(res, 200, await learnService.verifyCertificate(q.code));
 
@@ -78,6 +84,7 @@ module.exports = handler(async (req, res) => {
   if (action === "profile") return send(res, 200, await learnService.updateProfile(ctx.student, b));
   if (action === "notifications-read") return send(res, 200, await learnService.markNotificationsRead(ctx.student));
   if (action === "review") return send(res, 200, await learnService.saveReview(ctx.student, b));
+  if (action === "suggestion") return send(res, 200, await learnService.sendSuggestion(ctx.student, b, req));
   if (action === "certificate") return send(res, 200, await learnService.issueCertificate(ctx.student, b));
 
   throw httpError(400, "Unknown action.");

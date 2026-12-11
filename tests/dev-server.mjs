@@ -45,10 +45,10 @@ function loadEnvFile() {
 
 export function resolveStaticRoute(pathname) {
   if (pathname === "/") return path.join(ROOT, "frontend/pages/index.html");
-  if (/^\/(index|projects|hire|case-study|case-study-nanotech|admin|learn)\.html$/.test(pathname)) {
+  if (/^\/(index|projects|hire|case-study|case-study-nanotech|admin|learn|legal)\.html$/.test(pathname)) {
     return path.join(ROOT, "frontend/pages", pathname.slice(1));
   }
-  if (/^\/(manifest\.json|robots\.txt|offline\.html)$/.test(pathname)) {
+  if (/^\/(manifest\.json|learn-manifest\.json|robots\.txt|offline\.html)$/.test(pathname)) {
     return path.join(ROOT, "frontend/public", pathname.slice(1));
   }
   if (pathname === "/sw.js") return path.join(ROOT, "frontend/sw.js");

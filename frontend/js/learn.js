@@ -19,6 +19,19 @@ import {
   setSeo,
   courseJsonLd
 } from "./learn-extras.js";
+import {
+  dateChipHtml,
+  myCoursesHtml,
+  applyMyFilter,
+  certificatesHtml as certListHtml,
+  applyCertFilter,
+  paymentsHtml,
+  profileHtml,
+  helpHtml,
+  termsHtml,
+  LEGAL_TABS,
+  showInstallBanner
+} from "./learn-portal.js";
 
 const SESSION_KEY = "kalam_student_session";
 const DEVICE_KEY = "kalam_student_device";
@@ -35,7 +48,12 @@ const ICONS = {
   settings: '<circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>',
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><path d="m16 17 5-5-5-5"></path><path d="M21 12H9"></path>',
   sun: '<circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>',
-  moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"></path>'
+  moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"></path>',
+  help: '<circle cx="12" cy="12" r="9"></circle><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01"></path>',
+  terms: '<path d="M14 3H6v18h12V7z"></path><path d="M14 3v4h4M9 12h6M9 16h6"></path>',
+  profile: '<circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path>',
+  receipt: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"></path><path d="M9 8h6M9 12h6"></path>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path>'
 };
 
 const RULES = {
@@ -62,6 +80,13 @@ const state = {
   catalog: null,
   catalogTab: "courses",
   route: { view: "catalog", course: "", lesson: "", sem: 0, code: "" },
+  myFilter: "all", // My Courses chips
+  myQuery: "",
+  certQuery: "",
+  receipt: null, // open receipt on Payments
+  support: null, // Help & Support data
+  legalSlug: "terms",
+  legal: {},
   lpFilter: "all", // Learn page chips: all | free | paid | soon
   lpQuery: "",
   certData: null,
@@ -557,7 +582,10 @@ function catalogHtml() {
     whyHtml +
     faqHtml +
     "</main>" +
-    '<footer class="lp-foot">© ' + new Date().getFullYear() + ' Kalam Kumar Chaudhary · <a href="/index.html">Portfolio</a></footer>'
+    '<footer class="lp-foot">© ' + new Date().getFullYear() + ' Kalam Kumar Chaudhary · <a href="/index.html">Portfolio</a>' +
+    (cat.legal || []).map((p) => ` · <a href="/legal.html?p=${esc(p.slug)}">${esc(p.title)}</a>`).join("") +
+    ((cat.legal || []).length ? ' · <a href="/legal.html?p=contact">Contact</a>' : "") +
+    "</footer>"
   );
 }
 
@@ -672,15 +700,29 @@ function authCardHtml() {
   );
 }
 
-const NAV_ITEMS = [
-  ["overview", "Overview", ICONS.overview],
-  ["courses", "My Courses", ICONS.courses],
-  ["notifications", "Notifications", ICONS.notifications],
-  ["progress", "Progress", ICONS.progress],
-  ["certificates", "Certificates", ICONS.certificates],
-  ["payments", "Payments", ICONS.payments],
-  ["settings", "Settings", ICONS.settings]
+// sidebar in two groups (like a real institute portal)
+const NAV_GROUPS = [
+  [
+    "Learning",
+    [
+      ["overview", "Overview", ICONS.overview],
+      ["courses", "My Courses", ICONS.courses],
+      ["progress", "Progress", ICONS.progress],
+      ["certificates", "Certificates", ICONS.certificates],
+      ["notifications", "Notifications", ICONS.notifications]
+    ]
+  ],
+  [
+    "Account & Support",
+    [
+      ["payments", "Payments & Receipts", ICONS.receipt],
+      ["profile", "Profile", ICONS.profile],
+      ["help", "Help & Support", ICONS.help],
+      ["terms", "Terms & Policies", ICONS.terms]
+    ]
+  ]
 ];
+const NAV_ITEMS = NAV_GROUPS.flatMap(([, items]) => items);
 
 function dashboardShell(innerHtml) {
   const me = state.me || { student: {}, progressSummary: {}, notificationsUnread: 0 };
@@ -697,7 +739,7 @@ function dashboardShell(innerHtml) {
     '<div class="lms">' +
     '<aside class="lms-sidebar">' +
     '<a class="brand-row" href="/learn.html?view=overview"><img class="brand-avatar" src="/images/kalam.jpg" alt="Kalam"><span class="brand-name">Kalam<span>.</span> <small>Learn</small></span></a>' +
-    `<nav class="lms-nav" aria-label="Student menu">${NAV_ITEMS.map(navBtn).join("")}</nav>` +
+    `<nav class="lms-nav" aria-label="Student menu">${NAV_GROUPS.map(([g, items]) => `<p class="nav-group">${esc(g)}</p>${items.map(navBtn).join("")}`).join("")}</nav>` +
     `<button type="button" class="btn btn-danger btn-block" id="stLogout">${svg(ICONS.logout, 18)}Log out</button>` +
     "</aside>" +
     '<div class="lms-main">' +
@@ -705,6 +747,7 @@ function dashboardShell(innerHtml) {
     '<div class="lms-mobile-brand"><img class="brand-avatar" src="/images/kalam.jpg" alt="Kalam"><span class="brand-name">Kalam<span>.</span> <small>Learn</small></span></div>' +
     `<div class="student-id-bar"><span class="student-avatar" aria-hidden="true">${esc(initial)}</span><div class="student-meta"><strong>${esc(name.toUpperCase())}</strong><small>${esc(s.email || "")} · ${esc(s.student_code || "")}</small></div></div>` +
     '<div class="pub-actions">' +
+    dateChipHtml(svg(ICONS.calendar, 16)) +
     `<button type="button" class="icon-btn" data-theme-toggle aria-label="Toggle theme">${svg(isDark() ? ICONS.sun : ICONS.moon, 18)}</button>` +
     `<button type="button" class="icon-btn" data-go="notifications" aria-label="Notifications">${svg(ICONS.notifications, 18)}${me.notificationsUnread ? `<span class="badge-dot">${me.notificationsUnread}</span>` : ""}</button>` +
     '<a class="btn btn-ghost btn-sm" href="/index.html">↗ View website</a>' +
@@ -715,7 +758,7 @@ function dashboardShell(innerHtml) {
     `<button type="button" data-go="overview" class="${v === "overview" ? "active" : ""}">${svg(ICONS.overview, 20)}Overview</button>` +
     `<button type="button" data-go="courses" class="${v === "courses" ? "active" : ""}">${svg(ICONS.courses, 20)}Courses</button>` +
     `<button type="button" data-go="progress" class="${v === "progress" ? "active" : ""}">${svg(ICONS.progress, 20)}Progress</button>` +
-    `<button type="button" data-go="payments" class="${v === "payments" ? "active" : ""}">${svg(ICONS.payments, 20)}Payments</button>` +
+    `<button type="button" data-go="help" class="${v === "help" ? "active" : ""}">${svg(ICONS.help, 20)}Help</button>` +
     `<button type="button" id="stMoreBtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.5"></circle><circle cx="12" cy="12" r="1.5"></circle><circle cx="19" cy="12" r="1.5"></circle></svg>More</button>` +
     "</nav></div>"
   );
@@ -824,32 +867,6 @@ function overviewView() {
   );
 }
 
-function myCoursesView() {
-  const courses = (state.catalog && state.catalog.courses) || [];
-  if (!courses.length) return '<div class="card empty">No courses yet.</div>';
-  return (
-    '<h1 style="margin:0 0 16px;font-size:24px">Courses</h1><div class="courses-grid">' +
-    courses
-      .map((c) => {
-        const enr = enrollmentForCourse(c.id);
-        const prog = (state.me && state.me.progressByCourse && state.me.progressByCourse[c.id]) || { total: c.lesson_count, completed: 0 };
-        const pct = prog.total ? Math.round((prog.completed / prog.total) * 100) : 0;
-        let pill = `<span class="tag${c.price ? "" : " tag-green"}">${c.price ? "Rs " + c.price : "Free"}</span>`;
-        if (isEnrActive(enr)) pill = '<span class="tag tag-green">✓ Enrolled</span>';
-        else if (enr && enr.status === "waiting") pill = '<span class="tag tag-orange">⏳ Waiting</span>';
-        return (
-          `<article class="card course-card"><div class="course-cover">${
-            sanitizeUrl(c.cover_url) ? `<img src="${esc(sanitizeUrl(c.cover_url))}" alt="${esc(c.title)}">` : "🎬"
-          }</div><div class="course-body"><h3>${esc(c.title)}</h3><p class="muted" style="margin:0">${c.lesson_count} lessons · ${esc(fmtTotal(c.total_duration_sec))}</p>` +
-          (isEnrActive(enr) ? `<div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div><small class="muted">${prog.completed} / ${prog.total} done (${pct}%)</small>` : "") +
-          `<div class="course-foot">${pill}<button type="button" class="btn btn-sm" data-open-course="${esc(c.slug)}">${isEnrActive(enr) ? "Continue →" : "Open →"}</button></div></div></article>`
-        );
-      })
-      .join("") +
-    "</div>"
-  );
-}
-
 function notesView() {
   const sems = (state.catalog && state.catalog.semesters) || [];
   const tiles =
@@ -945,27 +962,6 @@ function progressView() {
   );
 }
 
-function certificatesView() {
-  const list = state.myCerts || [];
-  const slugOf = Object.fromEntries(((state.catalog && state.catalog.courses) || []).map((c) => [c.id, c.slug]));
-  if (!list.length) {
-    return '<h1 style="margin:0 0 14px;font-size:24px">Certificates</h1><div class="card empty">🎓 Finish every lesson of a course to get a certificate with your name, an ID and a QR code.</div>';
-  }
-  return (
-    '<h1 style="margin:0 0 14px;font-size:24px">Certificates</h1><div class="cert-list">' +
-    list
-      .map(
-        (x) =>
-          `<div class="card cert-row"><span class="cert-row-icon" aria-hidden="true">🎓</span><div class="grow"><b>${esc(x.course_title)}</b>` +
-          `<div class="muted">${esc(x.code)} · ${esc(longDate(x.issued_at))}</div></div>` +
-          (slugOf[x.course_id] ? `<button type="button" class="btn btn-sm" data-go-cert="${esc(slugOf[x.course_id])}">View</button>` : `<a class="btn btn-sm btn-ghost" href="${esc(verifyUrl(x.code))}">Open</a>`) +
-          "</div>"
-      )
-      .join("") +
-    "</div>"
-  );
-}
-
 // after the last lesson: the certificate + Download PDF / LinkedIn / share link + review box
 function certificatePageHtml() {
   const cert = state.certData;
@@ -1014,39 +1010,11 @@ function verifyHtml() {
   );
 }
 
-function paymentsView() {
-  const list = (state.me && state.me.enrollments) || [];
-  const courses = Object.fromEntries(((state.catalog && state.catalog.courses) || []).map((c) => [c.id, c.title]));
-  if (!list.length) return '<h1 style="margin:0 0 14px;font-size:24px">Payments & Requests</h1><div class="card empty">No requests or enrollments yet.</div>';
-  return (
-    '<h1 style="margin:0 0 14px;font-size:24px">Payments &amp; Requests</h1><div class="card table-wrap"><table class="data-table"><thead><tr><th>Item</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody>' +
-    list
-      .map((e) => {
-        const label = e.item_type === "course" ? courses[e.course_id] || "Course" : `BCA Semester ${e.semester}`;
-        const pill =
-          e.status === "approved"
-            ? '<span class="tag tag-green">Approved</span>'
-            : e.status === "waiting"
-            ? '<span class="tag tag-orange">Waiting</span>'
-            : `<span class="tag tag-grey">${esc(e.status)}</span>`;
-        return `<tr><td><b>${esc(label)}</b>${e.admin_note ? `<div class="muted">${esc(e.admin_note)}</div>` : ""}</td><td>${e.amount ? "Rs " + e.amount : "Free"}</td><td>${pill}</td><td>${esc(fmtDate(e.created_at))}</td></tr>`;
-      })
-      .join("") +
-    "</tbody></table></div>"
-  );
-}
-
 function settingsView() {
-  const s = state.me.student;
   const devs = state.devices || [];
   return (
-    '<h1 style="margin:0 0 14px;font-size:24px">Settings</h1>' +
-    '<form class="card" id="stProfileForm" style="display:flex;flex-direction:column;gap:12px;max-width:560px;margin-bottom:16px" novalidate>' +
-    '<h2 style="margin:0;font-size:18px">Your details</h2>' +
-    `<label>Full name *<input type="text" id="prName" value="${esc(s.full_name)}" maxlength="120" required></label>` +
-    `<label>Phone<input type="tel" id="prPhone" value="${esc(s.phone || "")}" maxlength="30"></label>` +
-    `<label>College<input type="text" id="prCollege" value="${esc(s.college || "")}" maxlength="150"></label>` +
-    '<div><button type="submit" class="btn">Save details</button></div></form>' +
+    `<div style="margin-bottom:12px"><button type="button" class="btn btn-ghost btn-sm" data-go="profile">← Profile</button></div>` +
+    `<h1 style="margin:0 0 14px;font-size:24px">My devices</h1>` +
     '<div class="card" style="max-width:560px"><h2 style="margin:0 0 10px;font-size:18px">Logged-in devices</h2>' +
     `<p class="muted" style="margin:0 0 12px">Maximum allowed: ${state.me.maxDevices || 2}</p>` +
     '<div style="display:flex;flex-direction:column;gap:8px">' +
@@ -1543,9 +1511,11 @@ function openSheet() {
   document.getElementById("moreSheet").hidden = false;
   document.getElementById("moreList").innerHTML = [
     ["notifications", "Notifications"],
-    ["progress", "Progress"],
     ["certificates", "Certificates"],
-    ["settings", "Settings"]
+    ["payments", "Payments & Receipts"],
+    ["profile", "Profile"],
+    ["devices", "My devices"],
+    ["terms", "Terms & Policies"]
   ]
     .map(([k, l]) => `<button type="button" data-go="${k}">${l}<span>›</span></button>`)
     .join("");
@@ -1648,7 +1618,17 @@ async function renderView() {
 
     let body = "";
     if (v === "overview") body = overviewView();
-    else if (v === "courses") body = myCoursesView();
+    else if (v === "courses")
+      body = myCoursesHtml({
+        courses: (state.catalog && state.catalog.courses) || [],
+        enrollmentFor: enrollmentForCourse,
+        progressFor: (c) => (state.me.progressByCourse || {})[c.id],
+        isActive: isEnrActive,
+        sanitizeUrl,
+        fmtTotal,
+        filter: state.myFilter,
+        query: state.myQuery
+      });
     else if (v === "notes") {
       if (state.route.sem && isEnrActive(enrollmentForSem(state.route.sem))) {
         state.notesData = await api("notes", "GET", { semester: state.route.sem }, true);
@@ -1662,7 +1642,8 @@ async function renderView() {
     } else if (v === "progress") body = progressView();
     else if (v === "certificates") {
       state.myCerts = await api("certificates", "GET", null, true).catch(() => []);
-      body = certificatesView();
+      const slugOf = Object.fromEntries(((state.catalog && state.catalog.courses) || []).map((c) => [c.id, c.slug]));
+      body = certListHtml(state.myCerts || [], slugOf, verifyUrl, state.certQuery);
     } else if (v === "certificate") {
       try {
         if (!state.courseData || state.courseData.course.slug !== state.route.course) {
@@ -1674,10 +1655,26 @@ async function renderView() {
         body = `<div class="card"><p class="form-error">${esc(err.message)}</p><button type="button" class="btn btn-sm" data-open-course="${esc(state.route.course)}">← Back to course</button></div>`;
       }
     }
-    else if (v === "payments") body = paymentsView();
-    else if (v === "settings") {
+    else if (v === "payments") {
+      const titles = Object.fromEntries(((state.catalog && state.catalog.courses) || []).map((c) => [c.id, c.title]));
+      body = paymentsHtml(state.me.enrollments || [], (id) => titles[id] || "Course", state.receipt);
+    } else if (v === "profile" || v === "settings") {
+      state.devices = await api("devices", "GET", null, true).catch(() => []);
+      body = profileHtml(state.me.student, (state.devices || []).length, state.me.maxDevices || 2);
+    } else if (v === "devices") {
       state.devices = await api("devices", "GET", null, true);
       body = settingsView();
+    } else if (v === "help") {
+      if (!state.support) state.support = await api("support", "GET", null, false).catch(() => ({ topics: [] }));
+      body = helpHtml(state.support, state.me.student);
+    } else if (v === "terms") {
+      const slug = LEGAL_TABS.some(([k]) => k === state.legalSlug) ? state.legalSlug : "terms";
+      if (!state.legal[slug]) {
+        state.legal[slug] = await fetch(`/api/content?page=${slug}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
+      }
+      body = termsHtml(state.legal[slug], slug);
     } else if (v === "course") {
       state.courseData = await api("course", "GET", { slug: state.route.course }, true);
       courseSeo();
@@ -1696,6 +1693,13 @@ async function renderView() {
       body = overviewView();
     }
     appEl().innerHTML = dashboardShell(body);
+    if (v === "courses") applyMyFilter(state.myFilter, state.myQuery);
+    if (v === "certificates") applyCertFilter(state.certQuery);
+    if (v === "payments" && state.receipt) {
+      const rb = document.getElementById("receiptBox");
+      if (rb) rb.scrollIntoView({ block: "start" });
+    }
+    showInstallBanner();
     if (v === "certificate") {
       fitCertificates();
       drawQrs();
@@ -2006,16 +2010,59 @@ function bindInteractive() {
     prf.onsubmit = async (e) => {
       e.preventDefault();
       try {
+        const err = prf.querySelector("#prErr");
+        if (err) err.textContent = "";
         const r = await api("profile", "POST", {
           full_name: prf.querySelector("#prName").value,
           phone: prf.querySelector("#prPhone").value,
-          college: prf.querySelector("#prCollege").value
+          college: prf.querySelector("#prCollege").value,
+          address: prf.querySelector("#prAddress") ? prf.querySelector("#prAddress").value : undefined,
+          semester: prf.querySelector("#prSem") ? prf.querySelector("#prSem").value : undefined
         }, true);
         state.me.student = r.student;
         toast("Details saved ✓");
         renderView();
       } catch (ex) {
         toast(ex.message, true);
+      }
+    };
+  }
+
+  const mys = document.getElementById("mySearch");
+  if (mys) {
+    mys.oninput = () => {
+      state.myQuery = mys.value;
+      applyMyFilter(state.myFilter, state.myQuery);
+    };
+  }
+  const cts = document.getElementById("ctSearch");
+  if (cts) {
+    cts.oninput = () => {
+      state.certQuery = cts.value;
+      applyCertFilter(state.certQuery);
+    };
+  }
+  const sug = document.getElementById("sugForm");
+  if (sug) {
+    const ta = sug.querySelector("#sugText");
+    ta.oninput = () => (sug.querySelector("#sugCount").textContent = `${ta.value.length} / 1000`);
+    sug.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const err = sug.querySelector("#sugErr");
+      const btn = sug.querySelector("#sugBtn");
+      err.textContent = "";
+      const topic = (sug.querySelector("[data-sugt].on") || {}).dataset?.sugt || "Other";
+      if (ta.value.trim().length < 10) return (err.textContent = "Write a little more (at least 10 letters).");
+      btn.disabled = true;
+      try {
+        await api("suggestion", "POST", { topic, text: ta.value.trim() }, true);
+        ta.value = "";
+        sug.querySelector("#sugCount").textContent = "0 / 1000";
+        toast("Thank you! Kalam got your suggestion 💡");
+      } catch (ex) {
+        err.textContent = ex.message;
+      } finally {
+        btn.disabled = false;
       }
     };
   }
@@ -2102,6 +2149,64 @@ function offerCertificate() {
 }
 
 document.addEventListener("click", async (e) => {
+  const myf = e.target.closest("[data-myf]");
+  if (myf) {
+    state.myFilter = myf.dataset.myf;
+    document.querySelectorAll("[data-myf]").forEach((b) => {
+      b.classList.toggle("on", b === myf);
+      b.setAttribute("aria-pressed", String(b === myf));
+    });
+    return applyMyFilter(state.myFilter, state.myQuery);
+  }
+  const sugt = e.target.closest("[data-sugt]");
+  if (sugt) {
+    document.querySelectorAll("[data-sugt]").forEach((b) => {
+      b.classList.toggle("on", b === sugt);
+      b.setAttribute("aria-checked", String(b === sugt));
+    });
+    return;
+  }
+  const lgl = e.target.closest("[data-legal]");
+  if (lgl) {
+    state.legalSlug = lgl.dataset.legal;
+    return renderView();
+  }
+  const rcp = e.target.closest("[data-receipt]");
+  if (rcp) {
+    rcp.disabled = true;
+    try {
+      state.receipt = await api("receipt", "GET", { id: rcp.dataset.receipt }, true);
+      renderView();
+    } catch (ex) {
+      toast(ex.message, true);
+      rcp.disabled = false;
+    }
+    return;
+  }
+  if (e.target.closest("[data-receipt-close]")) {
+    state.receipt = null;
+    return renderView();
+  }
+  if (e.target.closest("[data-receipt-print]")) {
+    document.body.classList.add("print-receipt");
+    window.print();
+    setTimeout(() => document.body.classList.remove("print-receipt"), 500);
+    return;
+  }
+  if (e.target.closest("[data-pw-reset]")) {
+    const email = state.me && state.me.student && state.me.student.email;
+    go({ view: "forgot" });
+    // fill the email once the form is on screen
+    let tries = 0;
+    const fill = setInterval(() => {
+      const f = document.getElementById("stForgotEmail");
+      if ((f && email) || ++tries > 20) {
+        clearInterval(fill);
+        if (f && email) f.value = email;
+      }
+    }, 100);
+    return;
+  }
   const lpf = e.target.closest("[data-lpf]");
   if (lpf) {
     state.lpFilter = lpf.dataset.lpf;

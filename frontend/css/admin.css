@@ -1742,3 +1742,26 @@ label small {
 .mu-drop > span:first-child { font-size: 24px; }
 .mu-drop .grow { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 2px; }
 .mu-drop input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+/* Legal & Help */
+.lg-page { display: flex; flex-direction: column; gap: 14px; }
+.lg-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lg-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--card); }
+.lg-row .grow { flex: 1; min-width: 150px; display: flex; flex-direction: column; gap: 2px; }
+.lg-ic { font-size: 22px; }
+.lg-foot-sw { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; font-weight: 400; }
+.lg-edit { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; border: 2px solid var(--main); background: var(--main-soft, rgba(109, 40, 217, 0.05)); }
+.lg-edit-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.lg-edit-head b { color: var(--main); font-size: 16px; }
+.lg-edit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.lg-edit-grid textarea { font-family: Consolas, "Courier New", monospace; font-size: 13px; line-height: 1.6; min-height: 320px; }
+.lg-preview { padding: 12px 14px; border: 1px dashed #c4b5fd; border-radius: 12px; background: var(--card); font-size: 13.5px; max-height: 420px; overflow: auto; }
+.lg-preview > small { font-weight: 700; color: var(--main); }
+.lg-preview h2 { margin: 10px 0 2px; font-size: 14.5px; }
+.lg-preview p { margin: 0 0 6px; color: var(--muted); overflow-wrap: anywhere; }
+.lg-edit .form-error:empty { display: none; }
+.lg-warn { padding: 12px 14px; border-radius: 12px; background: #fff7ed; color: #9a3412; font-size: 13.5px; }
+@media (max-width: 760px) {
+  .lg-edit-grid { grid-template-columns: 1fr; }
+  .lg-edit-grid textarea { min-height: 220px; }
+}

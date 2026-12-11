@@ -105,6 +105,14 @@
       "destination": "/public/manifest.json"
     },
     {
+      "source": "/learn-manifest.json",
+      "destination": "/public/learn-manifest.json"
+    },
+    {
+      "source": "/legal.html",
+      "destination": "/pages/legal.html"
+    },
+    {
       "source": "/robots.txt",
       "destination": "/public/robots.txt"
     },

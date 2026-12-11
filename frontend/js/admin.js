@@ -19,6 +19,7 @@ import {
 import { escapeHtml as esc, safeAdminLink as safeLink } from "./components/utils.js";
 import { showStudy } from "./admin-study.js";
 import { showMusic, stopPreview as stopMusicPreview } from "./admin-music.js";
+import { showLegal } from "./admin-legal.js";
 import { showPortalCourses, showPortalStudents } from "./admin-portal.js";
 
 const $ = (sel, root) => (root || document).querySelector(sel);
@@ -284,11 +285,12 @@ const SECTIONS = {
   study: { label: "Study Notes", custom: true },
   students: { label: "Students", custom: true },
   video_courses: { label: "Video lessons", custom: true },
+  legal: { label: "Legal & Help", custom: true },
   website_requests: { label: "Requests", inbox: true },
   messages: { label: "Messages", inbox: true }
 };
 
-const ORDER = ["dashboard", "profile", "music", "skills", "education", "courses", "projects", "case_studies", "gallery", "hackathons", "study", "students", "video_courses", "website_requests", "messages"];
+const ORDER = ["dashboard", "profile", "music", "skills", "education", "courses", "projects", "case_studies", "gallery", "hackathons", "study", "students", "video_courses", "legal", "website_requests", "messages"];
 let current = "dashboard";
 let hackOn = true;
 const counts = { newRequests: 0, unreadMessages: 0, portalPending: 0 };
@@ -377,6 +379,7 @@ async function showSection(key, opts) {
     if (key === "dashboard") return await showDashboard();
     if (key === "study") return await showStudy({ api, content, toast, refreshCounts });
     if (key === "music") return await showMusic({ api, content, toast, uploadFile });
+    if (key === "legal") return await showLegal({ api, content, toast });
     if (key === "students") return await showPortalStudents({ api, content, toast, refreshCounts, go });
     if (key === "video_courses") return await showPortalCourses({ api, content, toast });
     if (cfg.inbox) return await showInbox(key);

@@ -14,7 +14,7 @@ const { httpError, notifyTelegram } = require("../utils/helpers");
 const ORDER = "order=sort.asc,created_at.asc";
 
 async function getPublicContent() {
-  const [profile, skills, education, courses, projects, caseStudies, gallery, study, learn, hackathons, hackOn, music] = await Promise.all([
+  const [profile, skills, education, courses, projects, caseStudies, gallery, study, learn, hackathons, hackOn, music, legal] = await Promise.all([
     db(
       "profile?select=name,roles,intro,about,photo_url,course_label,location,interest,languages,email,phone,whatsapp,github_url,linkedin_url,facebook_url,youtube_url,cv_url,tools,hobbies,other_skills,experience,practicals_count&published=is.true&id=eq.1"
     ),
@@ -33,7 +33,9 @@ async function getPublicContent() {
       "hackathons?select=id,name,organizer,topic,problem,place,event_date,duration,team_name,team_size,role,project_name,what_built,tools,result,prize,photos,certificate_url,github_url,demo_url,slides_url,video_url&published=is.true&order=sort.asc,event_date.desc.nullslast,created_at.desc"
     ).catch(() => []),
     db("profile?select=hackathons_enabled&id=eq.1").catch(() => []),
-    getMusic()
+    getMusic(),
+    // footer links to Privacy / Terms / Refund / Content (empty before migration 015)
+    db("site_pages?select=slug,title&in_footer=is.true&order=sort.asc").catch(() => [])
   ]);
 
   const published = new Set(caseStudies.map((c) => c.slug));
@@ -52,7 +54,35 @@ async function getPublicContent() {
     studyEnabled: Boolean(study[0] && study[0].enabled),
     learnEnabled: Boolean(learn[0] && learn[0].enabled),
     hackathons: hackOn[0] && hackOn[0].hackathons_enabled === false ? [] : hackathons,
-    music
+    music,
+    legal
+  };
+}
+
+// one legal page for /legal.html?p=privacy
+const LEGAL_SLUGS = ["privacy", "terms", "refund", "content"];
+async function getLegalPage(slugRaw) {
+  const slug = String(slugRaw || "").toLowerCase();
+  if (!LEGAL_SLUGS.includes(slug)) throw httpError(404, "Page not found.");
+  const [rows, all, prof] = await Promise.all([
+    db(`site_pages?select=slug,title,body,updated_at&slug=eq.${slug}&limit=1`).catch(() => []),
+    db("site_pages?select=slug,title&order=sort.asc").catch(() => []),
+    db("profile?select=name,email,whatsapp,location,support_email,support_hours&id=eq.1").catch(() =>
+      db("profile?select=name,email,whatsapp,location&id=eq.1").catch(() => [])
+    )
+  ]);
+  if (!rows[0]) throw httpError(404, "This page is not ready yet.");
+  const p = prof[0] || {};
+  return {
+    page: rows[0],
+    pages: all,
+    contact: {
+      name: p.name || "Kalam Kumar Chaudhary",
+      email: p.support_email || p.email || "",
+      whatsapp: String(p.whatsapp || "").replace(/[^\d]/g, ""),
+      hours: p.support_hours || "",
+      location: p.location || ""
+    }
   };
 }
 
@@ -205,6 +235,7 @@ async function updateAdminRow(table, id, rawBody) {
 async function deleteAdminRow(table, id) {
   const cfg = getTableConfig(table);
   if (cfg.single) throw httpError(405, "Method not allowed");
+  if (cfg.noDelete) throw httpError(405, "This page cannot be deleted — switch it off from the footer instead.");
   // a study file: also remove the PDF / photo from the private bucket
   let filePath = "";
   if (table === "study_files") {
@@ -243,6 +274,7 @@ async function submitWebsiteRequest(row, hash) {
 
 module.exports = {
   getPublicContent,
+  getLegalPage,
   getAdminSummary,
   listAdminTable,
   createAdminRow,

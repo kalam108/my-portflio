@@ -57,7 +57,7 @@ test("All manifest.json, sw.js, and HTML referenced routes resolve to existing f
   }
 
   const swText = fs.readFileSync(path.join(ROOT, "frontend/sw.js"), "utf8");
-  assert.ok(swText.includes('CACHE_VERSION = "v25"'), "Expected CACHE_VERSION to be v25 in sw.js");
+  assert.ok(swText.includes('CACHE_VERSION = "v26"'), "Expected CACHE_VERSION to be v26 in sw.js");
   assert.ok(swText.includes('indexOf("learn") !== -1'), "Expected sw.js not to cache /learn* data calls");
   const appShellMatch = swText.match(/APP_SHELL\s*=\s*\[([\s\S]*?)\]/);
   assert.ok(appShellMatch, "APP_SHELL array missing in sw.js");
@@ -81,6 +81,10 @@ test("All manifest.json, sw.js, and HTML referenced routes resolve to existing f
   assert.ok(vercel.rewrites.some((r) => r.source === "/" && r.destination === "/pages/index.html"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/admin.html" && r.destination === "/pages/admin.html"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/learn.html" && r.destination === "/pages/learn.html"));
+  assert.ok(vercel.rewrites.some((r) => r.source === "/legal.html" && r.destination === "/pages/legal.html"));
+  const lm = JSON.parse(fs.readFileSync(path.join(ROOT, "frontend/public/learn-manifest.json"), "utf8"));
+  assert.ok(vercel.rewrites.some((r) => r.source === "/learn-manifest.json"));
+  for (const icon of lm.icons) assert.ok(fs.existsSync(resolveStaticRoute(icon.src)), `Missing learn manifest icon: ${icon.src}`);
   assert.ok(vercel.rewrites.some((r) => r.source === "/images/:path*" && r.destination === "/public/images/:path*"));
   assert.ok(vercel.headers.some((h) => h.source === "/admin.html" && h.headers.some((x) => x.key === "X-Robots-Tag")));
   assert.ok(vercel.headers.some((h) => h.source === "/sw.js" && h.headers.some((x) => x.key === "Service-Worker-Allowed")));

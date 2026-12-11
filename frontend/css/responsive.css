@@ -277,7 +277,7 @@
 }
 
 @media (max-width: 760px) {
-  .footer-grid { grid-template-columns: 1fr 1fr; }
+  .footer-grid, .footer-grid:has(#footerLegal:not([hidden])) { grid-template-columns: 1fr 1fr; }
   .footer-about { grid-column: 1 / -1; }
   .footer-bottom { flex-direction: column; text-align: center; }
   .site-footer { padding-bottom: 80px; } /* room above the mobile bottom bar */

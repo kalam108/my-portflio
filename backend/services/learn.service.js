@@ -575,7 +575,7 @@ async function getCatalog() {
   }
   const courseCols = "id,slug,title,description,cover_url,price,access_days,sort";
   const lessonCols = "id,course_id,chapter_id,title,kind,duration_sec,free_preview,sort";
-  const [courses, chapters, lessons, subjects, files, faq, prof, studyRows] = await Promise.all([
+  const [courses, chapters, lessons, subjects, files, faq, prof, legalPages, studyRows] = await Promise.all([
     dbTry(
       `learn_courses?select=${courseCols}${COURSE_EXTRA}&published=is.true&order=sort.asc,created_at.asc`,
       `learn_courses?select=${courseCols}&published=is.true&order=sort.asc,created_at.asc`
@@ -590,6 +590,7 @@ async function getCatalog() {
     db("study_files?select=id,semester&published=is.true").catch(() => []),
     db("learn_faq?select=id,question,answer&published=is.true&order=sort.asc,created_at.asc").catch(() => []),
     db("profile?select=whatsapp,phone,name,photo_url,roles,about&limit=1").catch(() => []),
+    db("site_pages?select=slug,title&in_footer=is.true&order=sort.asc").catch(() => []),
     db("study_settings?select=enabled&id=eq.1").catch(() => [])
   ]);
   // star ratings (migration 013) and how many students joined — real numbers only
@@ -651,6 +652,7 @@ async function getCatalog() {
       semesters: semesters.filter((s) => s.files_count > 0).map((s) => s.semester)
     },
     whatsapp: wa.length >= 7 ? wa : "",
+    legal: legalPages || [],
     // "Your teacher" box on the Learn page — from Admin → Profile
     teacher: {
       name: p.name || "Kalam Kumar Chaudhary",
@@ -1134,13 +1136,99 @@ async function updateProfile(student, b) {
   const fullName = str(b.full_name, 120);
   if (fullName.length < 2) throw httpError(400, "Please enter your full name.");
   const phone = str(b.phone, 30);
+  if (phone && !/^[+\d][\d\s-]{6,29}$/.test(phone)) throw httpError(400, "Phone can only have numbers, spaces, - and +.");
   const college = str(b.college, 150);
-  const rows = await db(`students?id=eq.${encodeURIComponent(student.id)}`, {
-    method: "PATCH",
-    body: { full_name: fullName, phone, college },
-    prefer: "return=representation"
-  });
+  const body = { full_name: fullName, phone, college };
+  // migration 015: address + semester (sent only by the new Profile page)
+  if (b.address !== undefined) body.address = str(b.address, 200);
+  if (b.semester !== undefined) {
+    const sem = Number(b.semester);
+    body.semester = Number.isInteger(sem) && sem >= 1 && sem <= 8 ? sem : null;
+  }
+  let rows;
+  try {
+    rows = await db(`students?id=eq.${encodeURIComponent(student.id)}`, { method: "PATCH", body, prefer: "return=representation" });
+  } catch (err) {
+    if (!("address" in body) && !("semester" in body)) throw err;
+    delete body.address; // before 015 is run: save the old fields only
+    delete body.semester;
+    rows = await db(`students?id=eq.${encodeURIComponent(student.id)}`, { method: "PATCH", body, prefer: "return=representation" });
+  }
   return { student: (rows && rows[0]) || student };
+}
+
+// ---------- Help page, suggestions, receipts (migration 015) ----------
+async function getSupport() {
+  const rows = await db("profile?select=whatsapp,email,support_email,support_hours,help_topics&id=eq.1").catch(() =>
+    db("profile?select=whatsapp,email&id=eq.1").catch(() => [])
+  );
+  const p = rows[0] || {};
+  const pages = await db("site_pages?select=slug,title,updated_at&order=sort.asc").catch(() => []);
+  const topics = (Array.isArray(p.help_topics) && p.help_topics.length ? p.help_topics : [
+    "📘 · Course doubt · Stuck on a lesson, code not working, or a question about the topic.",
+    "💳 · Payment & access · Paid but not opened, promo code, or access ending.",
+    "🔐 · Login & technical · Email code, password, device limit, or a video not playing.",
+    "🧭 · Career & guidance · Which course next, BCA projects, or internship advice."
+  ]).map((line) => {
+    const [icon, title, text] = String(line).split("·").map((x) => x.trim());
+    return text === undefined ? { icon: "💬", title: icon || "", text: title || "" } : { icon, title, text };
+  }).filter((t) => t.title);
+  return {
+    whatsapp: String(p.whatsapp || "").replace(/[^\d]/g, ""),
+    email: p.support_email || p.email || "",
+    hours: p.support_hours || "",
+    topics,
+    pages
+  };
+}
+
+const SUGGEST_TOPICS = ["New course", "Videos", "Portal", "Other"];
+async function sendSuggestion(student, b, req) {
+  await rateLimitPortal(req, "suggestion");
+  const topic = SUGGEST_TOPICS.includes(b.topic) ? b.topic : "Other";
+  const text = str(b.text, 1000);
+  if (text.length < 10) throw httpError(400, "Write a little more (at least 10 letters).");
+  const name = (str(student.full_name, 100) || String(student.email || "").split("@")[0] || "Student").padEnd(2, ".");
+  const row = { name, email: str(student.email, 150), subject: `💡 Suggestion — ${topic} (${student.student_code || "student"})`, message: text };
+  await db("messages", { method: "POST", body: { ...row, ip_hash: "" }, prefer: "return=minimal" });
+  await notifyTelegram(`💡 New suggestion (${topic})\n${row.name} · ${row.email}\n\n${text}`);
+  return { ok: true };
+}
+
+// one receipt: only the student's own approved, paid request
+async function getReceipt(student, idRaw) {
+  const id = uuid(idRaw);
+  const rows = await db(`enrollments?select=*&id=eq.${id}&student_id=eq.${encodeURIComponent(student.id)}&limit=1`);
+  const e = rows && rows[0];
+  if (!e || e.status !== "approved" || !e.receipt_no) throw httpError(404, "No receipt for this payment yet.");
+  let item = `BCA Semester ${e.semester} notes`;
+  let access = "";
+  if (e.item_type === "course" && e.course_id) {
+    const c = await db(`learn_courses?select=title&id=eq.${e.course_id}&limit=1`).catch(() => []);
+    item = (c && c[0] && c[0].title) || "Course";
+  }
+  if (e.expires_at && e.approved_at) {
+    const days = Math.round((new Date(e.expires_at) - new Date(e.approved_at)) / 86400000);
+    access = days >= 360 ? "1 year" : days >= 28 ? `${Math.round(days / 30)} months` : `${days} days`;
+  } else access = "No end date";
+  const prof = await db("profile?select=name,whatsapp,location,receipt_name,receipt_address&id=eq.1").catch(() => []);
+  const p = prof[0] || {};
+  return {
+    receipt_no: e.receipt_no,
+    approved_at: e.approved_at,
+    created_at: e.created_at,
+    item,
+    access,
+    amount: Number(e.amount) || 0,
+    promo_code: e.promo_code || "",
+    student: { full_name: student.full_name || "", email: student.email, phone: student.phone || "", code: student.student_code || "" },
+    issuer: {
+      name: p.receipt_name || "Kalam. Learn",
+      address: p.receipt_address || p.location || "Itahari, Nepal",
+      whatsapp: p.whatsapp || "",
+      signed_by: p.name || "Kalam Kumar Chaudhary"
+    }
+  };
 }
 
 async function getNotifications(student) {
@@ -1578,6 +1666,9 @@ module.exports = {
   signup,
   signupVerify,
   buildMePayload,
+  getSupport,
+  sendSuggestion,
+  getReceipt,
   signupResend,
   login,
   adoptOAuth,

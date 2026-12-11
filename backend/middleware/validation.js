@@ -79,8 +79,30 @@ const ADMIN_TABLES = {
       music_enabled: bool,
       music_volume: int(0, 100),
       music_mode: oneOf("one", "all", "shuffle"),
-      music_current: (v) => (v ? uuid(v) : null)
+      music_current: (v) => (v ? uuid(v) : null),
+      // Help page + receipt header (migration 015)
+      support_email: (v) => {
+        const s = T(v).slice(0, 150);
+        if (s && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) throw httpError(400, "Support email does not look right.");
+        return s;
+      },
+      support_hours: text(100),
+      help_topics: list(8, 160),
+      receipt_name: text(80),
+      receipt_address: text(150)
     }
+  },
+  // Privacy / Terms / Refund / Content (migration 015) — the 4 rows are made by the migration
+  site_pages: {
+    noCreate: true,
+    noDelete: true,
+    fields: {
+      title: text(120),
+      body: (v) => String(v == null ? "" : v).replace(/\r\n/g, "\n").slice(0, 20000),
+      in_footer: bool,
+      sort: int(0, 99)
+    },
+    required: ["title"]
   },
   site_music: {
     fields: {

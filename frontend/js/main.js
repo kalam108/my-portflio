@@ -33,7 +33,8 @@ const CONTENT = {
   hackathons: [],
   studyEnabled: false,
   learnEnabled: false,
-  music: null
+  music: null,
+  legal: []
 };
 
 const prefersReducedMotion =
@@ -461,6 +462,9 @@ async function init() {
     if (sec) sec.hidden = !items.length;
   });
 
+  // Policy links in the footer (Admin → Legal & Help)
+  renderLegalLinks(CONTENT.legal);
+
   // 🪈 Background music: ON/OFF, song, volume and mode from Admin → Profile → Background music
   initMusic(CONTENT.music);
 
@@ -488,3 +492,22 @@ if (document.readyState === "loading") {
   init();
 }
 
+
+// footer: Privacy Policy, Terms, Refund, Content + Contact
+function renderLegalLinks(list) {
+  const box = document.getElementById("footerLegal");
+  if (!box || !Array.isArray(list) || !list.length) return;
+  const links = list
+    .filter((p) => p && /^[a-z]+$/.test(p.slug))
+    .map((p) => {
+      const a = document.createElement("a");
+      a.href = `/legal.html?p=${p.slug}`;
+      a.textContent = p.title;
+      return a;
+    });
+  const contact = document.createElement("a");
+  contact.href = "/legal.html?p=contact";
+  contact.textContent = "Contact";
+  box.append(...links, contact);
+  box.hidden = false;
+}

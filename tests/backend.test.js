@@ -1080,3 +1080,63 @@ test("Background music: mp3 upload check, Admin fields, and the site only gets m
     global.fetch = origFetch;
   }
 });
+
+test("Legal pages, Help & Support, suggestions and receipts (migration 015)", async () => {
+  const sql = fs.readFileSync(path.join(ROOT, "database/migrations/015_portal_help_legal.sql"), "utf8");
+  assert.ok(sql.includes("alter table public.site_pages enable row level security"));
+  assert.ok(sql.includes("on conflict (slug) do nothing"), "admin edits are never overwritten");
+  assert.ok(sql.includes("create trigger enrollments_receipt_no"));
+
+  const v = require("../backend/middleware/validation");
+  const page = v.cleanAdminFields(v.ADMIN_TABLES.site_pages, { title: "Privacy Policy", body: "## A\r\nText", in_footer: false, slug: "hack" }, false);
+  assert.equal(page.body, "## A\nText");
+  assert.equal(page.slug, undefined, "the slug cannot be changed from Admin");
+  assert.throws(() => v.cleanAdminFields(v.ADMIN_TABLES.profile, { support_email: "not-an-email" }, false), /Support email/);
+  assert.deepEqual(v.cleanAdminFields(v.ADMIN_TABLES.profile, { help_topics: ["📘 · A · b", "", "x"] }, false).help_topics, ["📘 · A · b", "x"]);
+
+  process.env.PORTFOLIO_SUPABASE_URL = "https://mock.supabase.co";
+  process.env.PORTFOLIO_SERVICE_ROLE_KEY = "service-role-key";
+  const content = require("../backend/services/content.service");
+  const learn = require("../backend/services/learn.service");
+  const posted = [];
+  const sid = "44444444-4444-4444-8444-444444444401";
+  const eid = "55555555-5555-4555-8555-555555555501";
+  const origFetch = global.fetch;
+  global.fetch = async (url, opts = {}) => {
+    const u = decodeURIComponent(String(url));
+    const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
+    if ((opts.method || "GET") === "POST") posted.push([u.split("/rest/v1/")[1], JSON.parse(opts.body)]);
+    if (u.includes("/rest/v1/site_pages?select=slug,title,body")) return json(u.includes("slug=eq.privacy") ? [{ slug: "privacy", title: "Privacy Policy", body: "## What\nText", updated_at: "2026-12-11T00:00:00Z" }] : []);
+    if (u.includes("/rest/v1/site_pages")) return json([{ slug: "privacy", title: "Privacy Policy" }, { slug: "terms", title: "Terms & Conditions" }]);
+    if (u.includes("/rest/v1/profile")) return json([{ name: "Kalam", email: "k@x.com", whatsapp: "+977 98000-00000", support_hours: "Sun–Fri", help_topics: ["📘 · Course doubt · Stuck"], receipt_name: "Kalam. Learn" }]);
+    if (u.includes("/rest/v1/portal_attempts")) return json([]);
+    if (u.includes("/rest/v1/enrollments")) return json(u.includes(`student_id=eq.${sid}`) ? [{ id: eid, student_id: sid, status: "approved", amount: 999, promo_code: "WELCOME", receipt_no: "KR-2026-0009", item_type: "course", course_id: "aaaaaaaa-0000-4000-8000-000000000001", approved_at: "2026-12-02T00:00:00Z", expires_at: "2027-06-02T00:00:00Z" }] : []);
+    if (u.includes("/rest/v1/learn_courses")) return json([{ title: "Web Development" }]);
+    if (u.includes("/rest/v1/messages")) return json([], 201);
+    return json([]);
+  };
+  const req = { headers: { "x-forwarded-for": "1.2.3.4" } };
+  try {
+    const pg = await content.getLegalPage("privacy");
+    assert.equal(pg.page.title, "Privacy Policy");
+    assert.equal(pg.contact.whatsapp, "9779800000000");
+    await assert.rejects(content.getLegalPage("../etc"), /not found/);
+
+    const sup = await learn.getSupport();
+    assert.deepEqual(sup.topics[0], { icon: "📘", title: "Course doubt", text: "Stuck" });
+
+    const student = { id: sid, email: "sita@example.com", full_name: "Sita Rai", student_code: "ST-4K9Q" };
+    await assert.rejects(learn.sendSuggestion(student, { topic: "Videos", text: "short" }, req), /at least 10/);
+    await learn.sendSuggestion(student, { topic: "Videos", text: "Please add React lessons" }, req);
+    const msg = posted.find(([t]) => t === "messages");
+    assert.match(msg[1].subject, /Suggestion — Videos \(ST-4K9Q\)/);
+
+    const rc = await learn.getReceipt(student, eid);
+    assert.equal(rc.receipt_no, "KR-2026-0009");
+    assert.equal(rc.item, "Web Development");
+    assert.equal(rc.access, "6 months");
+    await assert.rejects(learn.getReceipt({ ...student, id: "44444444-4444-4444-8444-444444444499" }, eid), /No receipt/);
+  } finally {
+    global.fetch = origFetch;
+  }
+});

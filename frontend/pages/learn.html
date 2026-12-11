@@ -8,6 +8,10 @@
   <meta name="description" content="Short, simple coding video lessons by Kalam Kumar Chaudhary — HTML, CSS, JavaScript, C and BCA notes.">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+  <link rel="manifest" href="/learn-manifest.json">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Kalam Learn">
   <link rel="stylesheet" href="/css/learn.css">
 </head>
 <body>
@@ -28,6 +32,14 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script type="module" src="/js/learn.js"></script>
+  <script>
+    // lets the portal be installed like an app (the service worker never caches portal data)
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("/sw.js").catch(function () {});
+      });
+    }
+  </script>
 </body>
 </html>
 
